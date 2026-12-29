@@ -57,17 +57,23 @@ verify_tip5_chain:
     skiz
     return
 
-    // Decrement remaining_steps: remaining_steps + (-1)
+    // Decrement remaining_steps
     push -1
     add
     place 5        // stack: [H_n[0..4], counter, acc[0..4]]
 
-    // Pad with 5 zeros to form 10-element Tip5 sponge state and hash pair
+    // Place 5 zeros BELOW acc[0..4] so acc is st0..4 (left) and zeros are st5..9 (right)
     push 0
+    place 5
     push 0
+    place 5
     push 0
+    place 5
     push 0
+    place 5
     push 0
+    place 5
+
     hash           // stack: [H_n[0..4], counter, next_acc[0..4]]
 
     pick 5         // stack: [H_n[0..4], next_acc[0..4], counter]
