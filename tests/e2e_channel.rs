@@ -1,19 +1,21 @@
 use neptune_agentic_commerce::{
-    build_router, encode_digest_hex, generate_tip5_chain, AppState, InferenceRequest,
-    InferenceResponse, OpenSessionRequest, OpenSessionResponse, PaymentChallenge,
-    HEADER_PREIMAGE, HEADER_SESSION_ID,
+    build_router, encode_digest_hex, generate_tip5_chain,
+    sentinel::MockSentinelVerifier, AppState, InferenceRequest, InferenceResponse,
+    OpenSessionRequest, OpenSessionResponse, PaymentChallenge, HEADER_PREIMAGE,
+    HEADER_SESSION_ID,
 };
 use reqwest::{Client, StatusCode};
+use std::sync::Arc;
 use tokio::net::TcpListener;
 use twenty_first::prelude::{BFieldElement, Digest};
 
-async fn spawn_test_seller() -> String {
+async fn spawn_test_seller_with_state(state: AppState) -> String {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("Failed to bind ephemeral port");
     let addr = listener.local_addr().unwrap();
 
-    let app = build_router(AppState::default());
+    let app = build_router(state);
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
@@ -23,7 +25,8 @@ async fn spawn_test_seller() -> String {
 
 #[tokio::test]
 async fn test_full_tip5_x402_private_flow_and_anti_replay() {
-    let base_url = spawn_test_seller().await;
+    let state = AppState::with_verifier(Arc::new(MockSentinelVerifier::accepting(10_420)));
+    let base_url = spawn_test_seller_with_state(state).await;
     let client = Client::new();
 
     // 1. Unauthenticated probe must return HTTP 402 Payment Required
@@ -74,6 +77,7 @@ async fn test_full_tip5_x402_private_flow_and_anti_replay() {
         .unwrap();
 
     assert!(session_res.sentinel_verified);
+    assert_eq!(session_res.sentinel_report.block_height, Some(10_420));
     assert_eq!(session_res.max_authorized_calls, total_steps);
 
     // 3. Stream all 5 sequential Tip5 preimages
@@ -122,4 +126,30 @@ async fn test_full_tip5_x402_private_flow_and_anti_replay() {
         .unwrap();
 
     assert_eq!(exhausted_res.status(), StatusCode::PAYMENT_REQUIRED);
+}
+
+#[tokio::test]
+async fn test_sentinel_rejects_unmined_utxo() {
+    let state = AppState::with_verifier(Arc::new(MockSentinelVerifier::rejecting()));
+    let base_url = spawn_test_seller_with_state(state).await;
+    let client = Client::new();
+
+    let seed = Digest::new([BFieldElement::new(1); 5]);
+    let chain = generate_tip5_chain(seed, 3);
+
+    let open_req = OpenSessionRequest {
+        utxo_commitment_hex: "0xunmined_fake_utxo_9999".to_string(),
+        root_digest_hex: encode_digest_hex(&chain[3]),
+        total_steps: 3,
+        price_per_call_nau: 1_000,
+    };
+
+    let res = client
+        .post(format!("{}/v1/session/open", base_url))
+        .json(&open_req)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(res.status(), StatusCode::PAYMENT_REQUIRED);
 }
