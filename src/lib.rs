@@ -1,3 +1,5 @@
+pub mod sentinel;
+
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -6,6 +8,7 @@ use axum::{
     Json, Router,
 };
 use dashmap::DashMap;
+use sentinel::{MutatorSentinelClient, SentinelReport, UtxoVerifier};
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Instant};
 use twenty_first::prelude::{BFieldElement, Digest, Tip5};
@@ -44,14 +47,12 @@ pub fn decode_digest_hex(hex_str: &str) -> Result<Digest, &'static str> {
     Ok(Digest::new(elements))
 }
 
-/// Computes a single post-quantum algebraic Tip5 permutation step:
-/// hashes a 5-element `Digest` into the next 5-element `Digest`.
+/// Computes a single post-quantum algebraic Tip5 permutation step.
 pub fn tip5_hash_step(input: &Digest) -> Digest {
     Tip5::hash_pair(*input, Digest::default())
 }
 
-/// Generates a full post-quantum Tip5 hash chain of length `n + 1` from a random seed:
-/// index 0 = seed Digest, index n = H_n = Tip5^n(seed) (the public session root).
+/// Generates a full post-quantum Tip5 hash chain of length `n + 1` from a random seed.
 pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
     let mut chain = Vec::with_capacity(steps + 1);
     let mut current = seed;
@@ -64,8 +65,7 @@ pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
     chain
 }
 
-/// Verifies a single micropayment step in O(1) RAM time (< 0.01 ms):
-/// checks that Tip5(submitted_preimage) == last_accepted_digest.
+/// Verifies a single micropayment step in O(1) RAM time (< 0.01 ms).
 pub fn verify_tip5_preimage(submitted_preimage: &Digest, expected_next_digest: &Digest) -> bool {
     tip5_hash_step(submitted_preimage) == *expected_next_digest
 }
@@ -95,6 +95,7 @@ pub struct OpenSessionResponse {
     pub session_id: Uuid,
     pub status: String,
     pub sentinel_verified: bool,
+    pub sentinel_report: SentinelReport,
     pub max_authorized_calls: usize,
 }
 
@@ -120,9 +121,28 @@ pub struct ChannelState {
     pub utxo_commitment_hex: String,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct AppState {
     pub channels: Arc<DashMap<Uuid, ChannelState>>,
+    pub sentinel: Arc<dyn UtxoVerifier>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            channels: Arc::new(DashMap::new()),
+            sentinel: Arc::new(MutatorSentinelClient::from_env()),
+        }
+    }
+}
+
+impl AppState {
+    pub fn with_verifier(verifier: Arc<dyn UtxoVerifier>) -> Self {
+        Self {
+            channels: Arc::new(DashMap::new()),
+            sentinel: verifier,
+        }
+    }
 }
 
 /// Builds the Axum HTTP router for the Seller Agent.
@@ -141,6 +161,23 @@ async fn open_session(
     let root_digest = decode_digest_hex(&req.root_digest_hex)
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
+    // Query Mutator Sentinel ($MTR node) via `utxoindex_wasMined`
+    let report = state
+        .sentinel
+        .verify_utxo_mined(&req.utxo_commitment_hex)
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+
+    if !report.is_mined {
+        return Err((
+            StatusCode::PAYMENT_REQUIRED,
+            format!(
+                "Mutator Sentinel rejected unmined UTXO commitment: {}",
+                req.utxo_commitment_hex
+            ),
+        ));
+    }
+
     let session_id = Uuid::new_v4();
     state.channels.insert(
         session_id,
@@ -157,6 +194,7 @@ async fn open_session(
         session_id,
         status: "ACTIVE".to_string(),
         sentinel_verified: true,
+        sentinel_report: report,
         max_authorized_calls: req.total_steps,
     }))
 }
@@ -247,12 +285,10 @@ mod tests {
 
         assert_eq!(chain.len(), steps + 1);
 
-        // Verify hex serialization roundtrip
         let root_hex = encode_digest_hex(&chain[steps]);
         let decoded_root = decode_digest_hex(&root_hex).expect("Valid Tip5 Digest hex");
         assert_eq!(decoded_root, chain[steps]);
 
-        // Verify backwards from H_5 -> H_4 -> ... -> H_0
         for k in 1..=steps {
             let expected_digest = &chain[steps - k + 1];
             let submitted_preimage = &chain[steps - k];
