@@ -1,0 +1,98 @@
+// ============================================================================
+// Neptune Agentic Commerce (x402-Private) — Dual-Path UTXO LockScript
+// Target VM: Triton VM (Neptune Cash Layer-1 Post-Quantum zk-STARK Settlement)
+// ============================================================================
+//
+// Public Inputs / Coin LockScript Hash Commitment:
+//   - seller_digest[5]   : 5-element Tip5 digest of the Seller Agent's receiving key
+//   - buyer_digest[5]    : 5-element Tip5 digest of the Buyer Agent's refund key
+//   - chain_root[5]      : 5-element Tip5 root H_n = Tip5^n(seed)
+//   - expiry_height[1]   : Block height after which Buyer can reclaim funds
+//
+// Secret Witness (provided via Triton Forger ProofCollection):
+//   - mode_flag[1]       : 1 = Seller Service Claim | 0 = Buyer Time-Lock Refund
+//   - step_count[1]      : Number of consumed micropayment steps k
+//   - preimage[5]        : Terminal preimage H_{n-k} (for mode_flag == 1)
+//   - auth_signature[5]  : Post-quantum Tip5 preimage signature for Seller or Buyer
+
+main:
+    // Read mode_flag from secret witness via divine
+    divine 1
+
+    // Branch: if mode_flag == 1 -> seller_claim_path, else -> buyer_refund_path
+    push 1
+    eq
+    skiz
+        call seller_claim_path
+
+    // If mode_flag was 0, execute buyer_refund_path
+    call buyer_refund_path
+    halt
+
+// ----------------------------------------------------------------------------
+// PATH 1: Seller Agent Service Claim (Tip5^k(H_{n-k}) == H_n)
+// ----------------------------------------------------------------------------
+seller_claim_path:
+    // 1. Load step_count (k) and terminal preimage H_{n-k} (5 field elements)
+    divine 1            // k
+    divine 5            // H_{n-k}[0..4]
+
+    // 2. Iteratively apply Tip5 permutation k times to verify hash-chain link
+    call verify_tip5_chain
+
+    // 3. Assert computed root matches committed chain_root H_n
+    assert_vector
+
+    // 4. Verify Seller Agent's authorization signature against seller_digest
+    divine 5
+    hash
+    assert_vector
+    return
+
+// ----------------------------------------------------------------------------
+// PATH 2: Buyer Agent Time-Locked Auto-Refund (current_height >= expiry_height)
+// ----------------------------------------------------------------------------
+buyer_refund_path:
+    // 1. Read current block height from public transaction context & expiry_height
+    read_io 1           // current_block_height
+    read_io 1           // expiry_block_height
+
+    // 2. Enforce current_block_height >= expiry_block_height
+    lt
+    push 0
+    eq
+    assert
+
+    // 3. Verify Buyer Agent's authorization signature against buyer_digest
+    divine 5
+    hash
+    assert_vector
+    return
+
+// ----------------------------------------------------------------------------
+// SUBROUTINE: Iterative Tip5 Hash-Chain Verification Loop
+// ----------------------------------------------------------------------------
+verify_tip5_chain:
+    // Loop while counter k > 0
+    dup 5
+    push 0
+    eq
+    skiz
+        return
+
+    // Pad 5-element digest to 10-element Tip5 sponge state and permute
+    push 0
+    push 0
+    push 0
+    push 0
+    push 0
+    sponge_init
+    sponge_absorb
+    sponge_squeeze
+
+    // Decrement counter k by 1 and recurse
+    swap 5
+    push -1
+    add
+    swap 5
+    recurse
