@@ -25,14 +25,16 @@ seller_claim_path:
     read_io 2      // discard expiry_height, current_height
     pop 2
 
-    // Read public committed session root H_n (5 elements)
-    read_io 5      // stack: [step_count, H_n[0..4]]
+    // Read public committed session root H_n (5 elements) and reverse into digest order (st0 = H_n[0])
+    read_io 5
+    call reverse_5
 
-    // Read secret terminal preimage H_{n-k} (5 elements) from non-determinism
-    divine 5       // stack: [step_count, H_n[0..4], H_{n-k}[0..4]]
+    // Read secret terminal preimage H_{n-k} (5 elements) and reverse into digest order (st0 = H_{n-k}[0])
+    divine 5
+    call reverse_5
 
     // Bring step_count to top of stack
-    pick 10        // stack: [H_n[0..4], H_{n-k}[0..4], step_count]
+    pick 10        // stack: [H_n[4..0], H_{n-k}[4..0], step_count]
     call verify_tip5_chain
     pop 1          // remove counter (0)
 
@@ -49,7 +51,15 @@ seller_claim_path:
     write_io 1
     halt
 
-// Loop invariant: [H_n[0..4], acc[0..4], remaining_steps]
+// Reverses top 5 stack elements: [a, b, c, d, e] -> [e, d, c, b, a]
+reverse_5:
+    pick 4
+    pick 4
+    pick 4
+    pick 4
+    return
+
+// Loop invariant: [H_n[4..0], acc[4..0], remaining_steps]
 verify_tip5_chain:
     dup 0
     push 0
@@ -60,9 +70,9 @@ verify_tip5_chain:
     // Decrement remaining_steps
     push -1
     add
-    place 5        // stack: [H_n[0..4], counter, acc[0..4]]
+    place 5        // stack: [H_n[4..0], counter, acc[4..0]]
 
-    // Place 5 zeros BELOW acc[0..4] so acc is st0..4 (left) and zeros are st5..9 (right)
+    // Place 5 zeros BELOW acc so acc is st0..4 (left) and zeros are st5..9 (right)
     push 0
     place 5
     push 0
@@ -74,7 +84,7 @@ verify_tip5_chain:
     push 0
     place 5
 
-    hash           // stack: [H_n[0..4], counter, next_acc[0..4]]
+    hash           // stack: [H_n[4..0], counter, next_acc[4..0]]
 
-    pick 5         // stack: [H_n[0..4], next_acc[0..4], counter]
+    pick 5         // stack: [H_n[4..0], next_acc[4..0], counter]
     recurse
