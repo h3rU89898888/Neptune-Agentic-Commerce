@@ -1,5 +1,5 @@
 use neptune_agentic_commerce::{
-    encode_digest_hex, forger::ForgerSettlementBatch, generate_tip5_chain, CloseSessionRequest,
+    encode_digest_hex, generate_tip5_chain, CloseSessionRequest, CloseSessionResponse,
     InferenceRequest, InferenceResponse, OpenSessionRequest, OpenSessionResponse,
     PaymentChallenge, HEADER_PREIMAGE, HEADER_SESSION_ID,
 };
@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new();
 
     println!("==============================================================");
-    println!(" Neptune Agentic Commerce - Buyer Agent (Native Tip5 PoC)");
+    println!(" Neptune Agentic Commerce - Buyer Agent (v0.3.0 Triton VM)");
     println!("==============================================================\n");
 
     let probe_req = InferenceRequest {
@@ -109,7 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let close_req = CloseSessionRequest {
         session_id: session_res.session_id,
     };
-    let batch: ForgerSettlementBatch = client
+    let closed: CloseSessionResponse = client
         .post(format!("{}/v1/session/close", base_url))
         .json(&close_req)
         .send()
@@ -118,8 +118,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     println!(
-        "\n[4] Channel Closed -> Triton Forger Batch ID: {} | Steps Proven: {} | Payout: {} nau | Target: {}",
-        batch.batch_id, batch.witness.step_count, batch.total_payout_nau, batch.lockscript_target
+        "\n[4] Channel Closed -> Triton VM Cycles: {} | Public Output: {:?} | L1 Status: {}",
+        closed.settlement_batch.vm_receipt.vm_cycles,
+        closed.settlement_batch.vm_receipt.public_output,
+        closed.broadcast_receipt.status
     );
     Ok(())
 }
