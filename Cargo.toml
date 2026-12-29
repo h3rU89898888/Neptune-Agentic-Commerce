@@ -17,6 +17,7 @@ name = "buyer"
 path = "src/bin/buyer.rs"
 
 [dependencies]
+async-trait = "0.1"
 axum = "0.7"
 dashmap = "6.0"
 hex = "0.4"
