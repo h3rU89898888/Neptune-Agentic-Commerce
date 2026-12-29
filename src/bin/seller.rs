@@ -170,4 +170,3 @@ async fn handle_inference(
 
     (StatusCode::OK, Json(response)).into_response()
 }
-
