@@ -1,13 +1,13 @@
 # Neptune Agentic Commerce (`x402-Private`)
 
-[![License: Apache 2.0](https://shields.io)](https://opensource.org)
-[![Protocol](https://shields.io)](#protocol-specification)
-[![Base Layer](https://shields.io)](https://neptune.cash)
-[![Security](https://shields.io)](#architecture)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![Protocol](https://img.shields.io/badge/Protocol-x402--Private-purple.svg)](#protocol-specification)
+[![Base Layer](https://img.shields.io/badge/Base_Layer-Neptune_Cash_($NPT)-teal.svg)](https://neptune.cash)
+[![Security](https://img.shields.io/badge/Security-Post--Quantum_zk--STARK-brightgreen.svg)](#three-tier-decentralized-architecture)
 
 **Decentralized, Sub-Millisecond, Quantum-Resistant Payment Infrastructure for Autonomous AI Agents on Neptune Cash.**
 
-Neptune Agentic Commerce combines the post-quantum, zero-knowledge privacy of **Neptune Cash (`$NPT`)** with the decentralized last-mile infrastructure of the **Mutator Infrastructure Program (`$MRT`)**. By decoupling high-frequency off-chain metering from Layer-1 zk-STARK settlement, it enables autonomous AI swarms to purchase datasets, API endpoints, and GPU compute at **< 0.01 ms** per request without exposing supply-chain metadata to adversarial AI surveillance.
+Neptune Agentic Commerce combines the post-quantum, zero-knowledge privacy of **Neptune Cash (`$NPT`)** with the decentralized last-mile infrastructure of the **Mutator Infrastructure Program (`$MTR`)**. By decoupling high-frequency off-chain metering from Layer-1 zk-STARK settlement, it enables autonomous AI swarms to purchase datasets, API endpoints, and GPU compute at **< 0.01 ms** per request without exposing supply-chain metadata to adversarial AI surveillance.
 
 ---
 
@@ -58,7 +58,7 @@ flowchart TB
         P["x402-Private HTTP Protocol & Non-Custodial Tip5 Algebraic Hash-Chain Channels<br/><i>Peer-to-peer sub-millisecond micropayments per API call or inference without central Mints</i>"]
     end
 
-    subgraph L2["LAYER 2: LAST-MILE INFRASTRUCTURE ($MRT Mutator Infrastructure Program)"]
+    subgraph L2["LAYER 2: LAST-MILE INFRASTRUCTURE ($MTR Mutator Infrastructure Program)"]
         direction LR
         S["<b>Mutator Sentinels</b><br/>(--utxo-index RPC Nodes)<br/><i>Verify UTXO deposits & sync Mutator Set proofs</i>"]
         F["<b>Triton Forgers</b><br/>(Delegated zk-STARK Provers)<br/><i>Batch-aggregate 10,000:1 receipts in Triton VM</i>"]
@@ -71,3 +71,110 @@ flowchart TB
 
     L3 <--> L2
     L2 <--> L1
+```
+
+* **Layer 3 (`x402-Private` & Tip5 Hash-Chains):** The Buyer Agent generates a local algebraic hash chain $H_n = \text{Tip5}^n(\text{seed})$ and streams sequential pre-images ($H_{n-1}, H_{n-2}, \dots$) in HTTP headers. The Seller Agent validates each step in RAM in **< 0.01 ms**.
+* **Layer 2 (`$MTR` Mutator Infrastructure Program):**
+  * **Mutator Sentinels:** Staked `--utxo-index` RPC nodes that confirm on-chain deposit status (`utxoindex_wasMined`) and refresh AOCL/SWBF membership proofs for stateless AI agents.
+  * **Triton Forgers:** High-memory STARK prover workers that compress thousands of off-chain hash-chain steps into a single `ProofCollection` inside Triton VM at session closure.
+* **Layer 1 (Neptune Cash `$NPT`):** Funds are held in a non-custodial, budget-capped UTXO governed by a dual-path Triton Assembly (`TASM`) LockScript, settled into a block-level `SingleProof` by native Neptune Composers.
+
+---
+
+## End-to-End Transaction Lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Buyer Agent<br/>(AI Consumer)
+    participant MS as Mutator Sentinel<br/>(--utxo-index RPC)
+    participant S as Seller Agent<br/>(API / GPU Provider)
+    participant L1 as Triton Forger &<br/>Neptune L1 ($NPT)
+
+    B->>L1: Lock Budget-Capped $NPT Vault (LockScript: Claim OR Time-Lock Refund)
+    B->>S: Open x402-Private Session: Send UTXO Commitment + Root H_n = Tip5^n(seed)
+    S->>MS: Verify UTXO Mined Status & AOCL/SWBF Proof (utxoindex_wasMined)
+    MS-->>S: Confirmed Unspent & Valid
+
+    rect rgb(235, 245, 255)
+        Note over B,S: Sub-Millisecond Service Loop (< 0.01 ms per call | Zero On-Chain Latency)
+        loop Every API / Inference Request (k = 1..N)
+            B->>S: POST /v1/inference + Header X-Neptune-Preimage: H_(n-k)
+            S-->>B: Verify Tip5(H_(n-k)) == H_(n-k+1) -> Return AI Payload
+        end
+    end
+
+    S->>L1: Close Session: Triton Forger proves Tip5^k(H_(n-k)) == H_n (ProofCollection)
+    L1-->>S: Composer merges SingleProof -> Shielded $NPT Payout & $MTR Fee Split
+```
+
+---
+
+## Repository Structure
+
+```text
+neptune-agentic-commerce/
+├── Cargo.toml                  # Rust workspace dependencies (axum, reqwest, dashmap, blake3)
+├── LICENSE                     # Apache 2.0 License
+├── README.md                   # Project overview, diagrams, and quickstart guide
+├── WHITEPAPER.md               # Full Neptune Agentic Commerce & $MTR Ecosystem White Paper
+├── src/
+│   ├── lib.rs                  # Hash-chain primitives & x402-Private protocol structs
+│   └── bin/
+│       ├── seller.rs           # Seller Agent HTTP server (402 challenge & < 0.01 ms verifier)
+│       └── buyer.rs            # Buyer Agent HTTP client (hash-chain generator & streamer)
+└── tasm/
+    └── agentic_vault.tasm      # Triton VM LockScript (Dual-Path Claim & Time-Lock Refund)
+```
+
+---
+
+## Quickstart: Running the Rust Proof-of-Concept
+
+### Prerequisites
+* [Rust & Cargo](https://rustup.rs) (1.75+ recommended)
+
+### 1. Clone the Repository
+```bash
+git clone https://github.com/<your-username>/neptune-agentic-commerce.git
+cd neptune-agentic-commerce
+```
+
+### 2. Start the Seller Agent (Terminal 1)
+Launches the `x402-Private` API server on `http://127.0.0.1:8080`:
+```bash
+cargo run --bin seller
+```
+
+### 3. Run the Buyer Agent Simulation (Terminal 2)
+Simulates receiving an `HTTP 402 Payment Required` challenge, initializing a hash-chain session, and streaming sequential pre-images with sub-millisecond verification:
+```bash
+cargo run --bin buyer
+```
+
+---
+
+## Roadmap
+
+- [x] **Phase 1 — Protocol Specification & PoC:** `x402-Private` HTTP header spec, Triton Assembly (`TASM`) dual-path LockScript, and local Rust client/server prototype.
+- [ ] **Phase 2 — Native Tip5 & RPC Integration:** Replace prototype `blake3` hashing with `twenty-first::math::tip5::Tip5` and connect `seller.rs` directly to live **Mutator Sentinel** JSON-RPC endpoints (`utxoindex_wasMined`).
+- [ ] **Phase 3 — Triton Forger Batch Settlement:** Build the worker bridge to delegate `agentic_vault.tasm` witness execution to staked **Triton Forgers** for `ProofCollection` generation.
+- [ ] **Phase 4 — Agent Framework SDKs:** Release plug-and-play adapters for Model Context Protocol (MCP), LangChain, and autonomous Rust/Python agent swarms.
+
+---
+
+## Contributing
+
+Contributions are welcome! We are actively looking for developers experienced in **Rust**, **Triton Assembly (TASM)**, **zk-STARKs**, and **AI Agent Tooling (MCP/LangChain)**.
+
+1. Fork the repository and create a feature branch (`git checkout -b feat/tip5-integration`).
+2. Commit your changes and ensure `cargo check` and `cargo test` pass.
+3. Open a Pull Request describing your changes.
+
+---
+
+## License
+
+This project is licensed under the **Apache License 2.0** — see the [LICENSE](LICENSE) file for details.
+
+> **Disclaimer:** *This repository provides open-source technical specifications and reference implementations for decentralized machine-to-machine payment infrastructure on Neptune Cash. References to `$NPT` and `$MTR` describe functional protocol roles and do not constitute financial advice or an offer of securities.*
