@@ -219,3 +219,35 @@ impl TritonForgerBatcher {
         ]
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generate_tip5_chain;
+
+    #[test]
+    fn test_triton_vm_lockscript_execution() {
+        let seed = Digest::new([
+            BFieldElement::new(7),
+            BFieldElement::new(14),
+            BFieldElement::new(21),
+            BFieldElement::new(28),
+            BFieldElement::new(35),
+        ]);
+        let chain = generate_tip5_chain(seed, 5);
+
+        let batch = TritonForgerBatcher::prepare_settlement_batch(
+            Uuid::new_v4(),
+            "0xutxo_test_triton_vm".to_string(),
+            chain[0],
+            chain[5],
+            5,
+            0,
+            1_000,
+            5_000,
+        )
+        .expect("Triton VM execution must accept valid Tip5 chain witness");
+
+        assert_eq!(batch.vm_receipt.public_output, vec![1]);
+        assert!(batch.vm_receipt.vm_cycles > 0);
+    }
+}
