@@ -7,7 +7,7 @@ use neptune_agentic_commerce::{
 use reqwest::{Client, StatusCode};
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use twenty_first::prelude::{BFieldElement, Digest};
+use triton_vm::twenty_first::prelude::{BFieldElement, Digest};
 
 async fn spawn_test_seller_with_state(state: AppState) -> String {
     let listener = TcpListener::bind("127.0.0.1:0")
