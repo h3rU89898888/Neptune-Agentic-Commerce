@@ -15,11 +15,11 @@ pub struct TritonVaultWitness {
     pub mode_flag: u64,
     /// Number of consumed micropayment steps `k`
     pub step_count: usize,
-    /// Terminal Tip5 preimage `H_{n-k}` as 5 Goldilocks field elements (`u64`)
+    /// Terminal Tip5 preimage `H_{n-k}` ordered for Triton VM stack (`[d4..d0]`)
     pub terminal_preimage_elements: [u64; 5],
     /// Canonical 80-char hex representation of `H_{n-k}`
     pub terminal_preimage_hex: String,
-    /// Public committed session root `H_n` as 5 Goldilocks field elements
+    /// Public committed session root `H_n` ordered for Triton VM stack (`[d4..d0]`)
     pub public_root_elements: [u64; 5],
     /// Canonical 80-char hex representation of `H_n`
     pub public_root_hex: String,
@@ -80,7 +80,7 @@ impl TritonForgerBatcher {
 
         let program_digest_hex = encode_digest_hex(&program.hash());
 
-        // Public Input: [mode_flag, step_count, expiry_height, current_height, H_n[0..4], rate, payout]
+        // Public Input: [mode_flag, step_count, expiry_height, current_height, H_n[4..0], rate, payout]
         let mut pub_elems = vec![
             BFieldElement::new(witness.mode_flag),
             BFieldElement::new(witness.step_count as u64),
@@ -95,7 +95,7 @@ impl TritonForgerBatcher {
 
         let public_input = PublicInput::new(pub_elems);
 
-        // Secret Non-Determinism: terminal preimage H_{n-k}[0..4]
+        // Secret Non-Determinism: terminal preimage H_{n-k}[4..0]
         let secret_elems: Vec<BFieldElement> = witness
             .terminal_preimage_elements
             .iter()
@@ -208,17 +208,19 @@ impl TritonForgerBatcher {
         })
     }
 
+    /// Maps a 5-element Tip5 Digest into Triton VM's stack endian order (`[d4..d0]`).
     fn digest_to_u64_array(digest: &Digest) -> [u64; 5] {
         let vals: [BFieldElement; 5] = digest.values();
         [
-            vals[0].value(),
-            vals[1].value(),
-            vals[2].value(),
-            vals[3].value(),
             vals[4].value(),
+            vals[3].value(),
+            vals[2].value(),
+            vals[1].value(),
+            vals[0].value(),
         ]
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
