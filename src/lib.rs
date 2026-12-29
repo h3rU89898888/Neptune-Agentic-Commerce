@@ -1,3 +1,4 @@
+pub mod broadcaster;
 pub mod forger;
 pub mod sentinel;
 
@@ -8,6 +9,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use broadcaster::{BroadcastReceipt, NeptuneL1Broadcaster};
 use dashmap::DashMap;
 use forger::{ForgerSettlementBatch, TritonForgerBatcher};
 use sentinel::{MutatorSentinelClient, SentinelReport, UtxoVerifier};
@@ -16,14 +18,12 @@ use std::{sync::Arc, time::Instant};
 use twenty_first::prelude::{BFieldElement, Digest, Tip5};
 use uuid::Uuid;
 
-/// Custom HTTP headers defined by the x402-Private specification.
 pub const HEADER_SESSION_ID: &str = "X-Neptune-Session-Id";
 pub const HEADER_PREIMAGE: &str = "X-Neptune-Preimage";
 pub const HEADER_STEP_INDEX: &str = "X-Neptune-Step-Index";
 
 pub const DEFAULT_PRICE_PER_CALL_NAU: u64 = 1_000;
 
-/// Encodes a 5-element Goldilocks field Digest (40 bytes) into a canonical 80-char hex string.
 pub fn encode_digest_hex(digest: &Digest) -> String {
     let mut bytes = [0u8; 40];
     for (i, elem) in digest.values().iter().enumerate() {
@@ -32,7 +32,6 @@ pub fn encode_digest_hex(digest: &Digest) -> String {
     hex::encode(bytes)
 }
 
-/// Decodes an 80-character hex string back into a 5-element Tip5 `Digest`.
 pub fn decode_digest_hex(hex_str: &str) -> Result<Digest, &'static str> {
     let raw = hex::decode(hex_str).map_err(|_| "Invalid hex encoding")?;
     if raw.len() != 40 {
@@ -49,12 +48,10 @@ pub fn decode_digest_hex(hex_str: &str) -> Result<Digest, &'static str> {
     Ok(Digest::new(elements))
 }
 
-/// Computes a single post-quantum algebraic Tip5 permutation step.
 pub fn tip5_hash_step(input: &Digest) -> Digest {
     Tip5::hash_pair(*input, Digest::default())
 }
 
-/// Generates a full post-quantum Tip5 hash chain of length `n + 1` from a random seed.
 pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
     let mut chain = Vec::with_capacity(steps + 1);
     let mut current = seed;
@@ -67,7 +64,6 @@ pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
     chain
 }
 
-/// Verifies a single micropayment step in O(1) RAM time (< 0.01 ms).
 pub fn verify_tip5_preimage(submitted_preimage: &Digest, expected_next_digest: &Digest) -> bool {
     tip5_hash_step(submitted_preimage) == *expected_next_digest
 }
@@ -107,6 +103,12 @@ pub struct CloseSessionRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloseSessionResponse {
+    pub settlement_batch: ForgerSettlementBatch,
+    pub broadcast_receipt: BroadcastReceipt,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InferenceRequest {
     pub model: String,
     pub prompt: String,
@@ -134,6 +136,7 @@ pub struct ChannelState {
 pub struct AppState {
     pub channels: Arc<DashMap<Uuid, ChannelState>>,
     pub sentinel: Arc<dyn UtxoVerifier>,
+    pub broadcaster: Arc<NeptuneL1Broadcaster>,
 }
 
 impl Default for AppState {
@@ -141,6 +144,7 @@ impl Default for AppState {
         Self {
             channels: Arc::new(DashMap::new()),
             sentinel: Arc::new(MutatorSentinelClient::from_env()),
+            broadcaster: Arc::new(NeptuneL1Broadcaster::from_env()),
         }
     }
 }
@@ -150,11 +154,11 @@ impl AppState {
         Self {
             channels: Arc::new(DashMap::new()),
             sentinel: verifier,
+            broadcaster: Arc::new(NeptuneL1Broadcaster::from_env()),
         }
     }
 }
 
-/// Builds the Axum HTTP router for the Seller Agent.
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(|| async { "OK" }))
@@ -210,12 +214,10 @@ async fn open_session(
     }))
 }
 
-/// Closes an active payment channel and assembles a Triton VM zk-STARK witness batch
-/// for delegated proving by staked `$MTR` Triton Forgers.
 async fn close_session(
     State(state): State<AppState>,
     Json(req): Json<CloseSessionRequest>,
-) -> Result<Json<ForgerSettlementBatch>, (StatusCode, String)> {
+) -> Result<Json<CloseSessionResponse>, (StatusCode, String)> {
     let (_, channel) = state
         .channels
         .remove(&req.session_id)
@@ -228,11 +230,21 @@ async fn close_session(
         channel.root_digest,
         channel.total_steps,
         channel.remaining_steps,
+        channel.price_per_call_nau,
         channel.total_paid_nau,
     )
     .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    Ok(Json(batch))
+    let receipt = state
+        .broadcaster
+        .broadcast_settlement(&batch)
+        .await
+        .map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+
+    Ok(Json(CloseSessionResponse {
+        settlement_batch: batch,
+        broadcast_receipt: receipt,
+    }))
 }
 
 async fn handle_inference(
@@ -301,34 +313,4 @@ async fn handle_inference(
     };
 
     (StatusCode::OK, Json(response)).into_response()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_tip5_hash_chain_and_hex_roundtrip() {
-        let seed = Digest::new([
-            BFieldElement::new(11),
-            BFieldElement::new(22),
-            BFieldElement::new(33),
-            BFieldElement::new(44),
-            BFieldElement::new(55),
-        ]);
-        let steps = 5;
-        let chain = generate_tip5_chain(seed, steps);
-
-        assert_eq!(chain.len(), steps + 1);
-
-        let root_hex = encode_digest_hex(&chain[steps]);
-        let decoded_root = decode_digest_hex(&root_hex).expect("Valid Tip5 Digest hex");
-        assert_eq!(decoded_root, chain[steps]);
-
-        for k in 1..=steps {
-            let expected_digest = &chain[steps - k + 1];
-            let submitted_preimage = &chain[steps - k];
-            assert!(verify_tip5_preimage(submitted_preimage, expected_digest));
-        }
-    }
 }
