@@ -1,11 +1,11 @@
 [package]
 name = "neptune-agentic-commerce"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Decentralized, sub-millisecond, post-quantum payment infrastructure (x402-Private) for autonomous AI agents on Neptune Cash ($NPT) and $MTR."
 license = "Apache-2.0"
 readme = "README.md"
-keywords = ["neptune-cash", "x402", "zk-stark", "post-quantum", "ai-agents"]
+keywords = ["neptune-cash", "x402", "zk-stark", "post-quantum", "tip5"]
 categories = ["cryptography", "network-programming", "web-programming"]
 
 [[bin]]
@@ -18,14 +18,14 @@ path = "src/bin/buyer.rs"
 
 [dependencies]
 axum = "0.7"
-blake3 = "1.5"
 dashmap = "6.0"
 hex = "0.4"
 rand = "0.8"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.37", features = ["full"] }
+twenty-first = { git = "https://github.com", branch = "master" }
 uuid = { version = "1.8", features = ["v4", "serde"] }
 
 [profile.release]
