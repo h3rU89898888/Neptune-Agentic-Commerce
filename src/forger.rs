@@ -1,8 +1,7 @@
 use crate::{encode_digest_hex, tip5_hash_step};
 use serde::{Deserialize, Serialize};
-use triton_vm::prelude::{
-    BFieldElement, Digest, NonDeterminism, Program, PublicInput, VM,
-};
+use triton_vm::prelude::{NonDeterminism, Program, PublicInput, VM};
+use triton_vm::twenty_first::prelude::{BFieldElement, Digest};
 use uuid::Uuid;
 
 /// Embedded Triton Assembly LockScript verified by Triton VM.
