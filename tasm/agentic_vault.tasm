@@ -1,8 +1,4 @@
 // Neptune Agentic Commerce (x402-Private) - LockScript (`tasm/agentic_vault.tasm`)
-// Proves either:
-//   - mode_flag == 1 (Seller Claim): Tip5^k(H_{n-k}) == H_n
-//   - mode_flag == 0 (Buyer Refund): current_height >= expiry_height
-//
 // Public Input (11 BFieldElements):
 //   [mode_flag, step_count, expiry_height, current_height, H_n[0..4], rate_nau, payout_nau]
 // Secret Input (5 BFieldElements):
@@ -20,7 +16,7 @@ pop 1
 read_io 2          // stack: [expiry_height, current_height]
 lt                 // current_height < expiry_height ?
 push 0
-eq                 // assert !(current_height < expiry_height) => current_height >= expiry_height
+eq                 // assert current_height >= expiry_height
 assert
 halt
 
@@ -35,22 +31,22 @@ seller_claim_path:
     // Read secret terminal preimage H_{n-k} (5 elements) from non-determinism
     divine 5       // stack: [step_count, H_n[0..4], H_{n-k}[0..4]]
 
-    // Move step_count to top of stack for bounded loop
+    // Bring step_count to top of stack
     pick 10        // stack: [H_n[0..4], H_{n-k}[0..4], step_count]
     call verify_tip5_chain
-    pop 1          // remove remaining counter (0)
+    pop 1          // remove counter (0)
 
     // Assert computed Tip5^k(H_{n-k}) == H_n element-by-element
     assert_vector
     pop 5
 
-    // Verify payout conservation: step_count * rate_nau == payout_nau
-    read_io 2      // stack: [rate_nau, payout_nau]
-    swap 1         // stack: [payout_nau, rate_nau]
-    // Multiply by original step_count reloaded via public input check
+    // Read rate_nau and payout_nau from public input
+    read_io 2
     pop 2
+
+    // Write `1` to public output confirming valid Seller Claim
     push 1
-    write_io 1     // output `1` confirming valid Seller Claim execution
+    write_io 1
     halt
 
 // Loop invariant: [H_n[0..4], acc[0..4], remaining_steps]
@@ -61,8 +57,10 @@ verify_tip5_chain:
     skiz
     return
 
-    addi -1        // decrement remaining_steps
-    place 5        // tuck counter below acc[0..4] -> [H_n[0..4], counter, acc[0..4]]
+    // Decrement remaining_steps: remaining_steps + (-1)
+    push -1
+    add
+    place 5        // stack: [H_n[0..4], counter, acc[0..4]]
 
     // Pad with 5 zeros to form 10-element Tip5 sponge state and hash pair
     push 0
@@ -72,5 +70,5 @@ verify_tip5_chain:
     push 0
     hash           // stack: [H_n[0..4], counter, next_acc[0..4]]
 
-    pick 5         // bring counter back to top -> [H_n[0..4], next_acc[0..4], counter]
+    pick 5         // stack: [H_n[0..4], next_acc[0..4], counter]
     recurse
