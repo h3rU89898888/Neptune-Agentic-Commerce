@@ -1,9 +1,10 @@
 use neptune_agentic_commerce::{
-    generate_hash_chain, InferenceRequest, InferenceResponse, OpenSessionRequest,
-    OpenSessionResponse, PaymentChallenge, HEADER_PREIMAGE, HEADER_SESSION_ID,
+    encode_digest_hex, generate_tip5_chain, InferenceRequest, InferenceResponse,
+    OpenSessionRequest, OpenSessionResponse, PaymentChallenge, HEADER_PREIMAGE, HEADER_SESSION_ID,
 };
-use rand::RngCore;
+use rand::Rng;
 use reqwest::{Client, StatusCode};
+use twenty_first::prelude::{BFieldElement, Digest};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -11,7 +12,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new();
 
     println!("==============================================================");
-    println!(" Neptune Agentic Commerce - Buyer Agent (Autonomous AI Client)");
+    println!(" Neptune Agentic Commerce - Buyer Agent (Native Tip5 PoC)");
     println!("==============================================================\n");
 
     // Step 1: Probe Seller API without payment headers to receive HTTP 402 challenge
@@ -33,31 +34,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let challenge: PaymentChallenge = res.json().await?;
     println!(
-        "[1] Received HTTP 402 Challenge -> Protocol: {} | Rate: {} nau/call | Min steps: {}",
-        challenge.protocol, challenge.price_per_call_nau, challenge.min_channel_steps
+        "[1] Received HTTP 402 -> Protocol: {} | Hash: {} | Rate: {} nau/call",
+        challenge.protocol, challenge.hash_primitive, challenge.price_per_call_nau
     );
 
-    // Step 2: Generate local algebraic hash chain H_0 .. H_n from 32-byte secret seed
+    // Step 2: Generate local post-quantum Tip5 hash chain H_0 .. H_n from random 5-element seed
     let total_steps = challenge.min_channel_steps;
-    let mut seed = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut seed);
+    let mut rng = rand::thread_rng();
+    let seed = Digest::new([
+        BFieldElement::new(rng.gen()),
+        BFieldElement::new(rng.gen()),
+        BFieldElement::new(rng.gen()),
+        BFieldElement::new(rng.gen()),
+        BFieldElement::new(rng.gen()),
+    ]);
 
-    let chain = generate_hash_chain(seed, total_steps);
-    let root_hash_hex = hex::encode(chain[total_steps]);
-
-    // Simulated Neptune Cash UTXO commitment locked with agentic_vault.tasm
+    let chain = generate_tip5_chain(seed, total_steps);
+    let root_digest_hex = encode_digest_hex(&chain[total_steps]);
     let utxo_commitment_hex = "0xutxo_npt_vault_7a3f9c21b84e01d5".to_string();
 
     println!(
-        "[2] Generated {}-step hash chain | Public Root H_n: {}...",
+        "[2] Generated {}-step Tip5 chain | Public Root H_n: {}...",
         total_steps,
-        &root_hash_hex[..16]
+        &root_digest_hex[..20]
     );
 
     // Step 3: Open x402-Private session with Seller Agent
     let open_req = OpenSessionRequest {
         utxo_commitment_hex,
-        root_hash_hex,
+        root_digest_hex,
         total_steps,
         price_per_call_nau: challenge.price_per_call_nau,
     };
@@ -75,10 +80,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         session_res.session_id, session_res.sentinel_verified
     );
 
-    // Step 4: Stream sequential preimages (H_{n-1}, H_{n-2}, ...) across 5 rapid API calls
+    // Step 4: Stream sequential Tip5 preimages across 5 rapid API calls
     for call_num in 1..=5 {
         let preimage_index = total_steps - call_num;
-        let preimage_hex = hex::encode(chain[preimage_index]);
+        let preimage_hex = encode_digest_hex(&chain[preimage_index]);
 
         let req_body = InferenceRequest {
             model: "triton-llm-70b-private".to_string(),
@@ -96,7 +101,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await?;
 
         println!(
-            "  Call #{}: Verified in {} ns | Total Paid: {} nau | Remaining: {} steps",
+            "  Call #{}: Tip5 Verified in {} ns | Paid: {} nau | Remaining: {} steps",
             call_num,
             paid_res.verification_latency_ns,
             paid_res.total_paid_nau,
@@ -104,7 +109,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    println!("\n[4] Completed 5 sub-millisecond micropayments. Ready for Triton Forger batch settlement.");
+    println!("\n[4] Completed 5 post-quantum Tip5 micropayments. Ready for Triton Forger batch settlement.");
     Ok(())
 }
-
