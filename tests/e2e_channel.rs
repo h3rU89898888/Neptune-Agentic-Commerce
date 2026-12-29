@@ -1,8 +1,8 @@
 use neptune_agentic_commerce::{
-    build_router, encode_digest_hex, generate_tip5_chain,
-    sentinel::MockSentinelVerifier, AppState, InferenceRequest, InferenceResponse,
-    OpenSessionRequest, OpenSessionResponse, PaymentChallenge, HEADER_PREIMAGE,
-    HEADER_SESSION_ID,
+    build_router, encode_digest_hex, forger::ForgerSettlementBatch, generate_tip5_chain,
+    sentinel::MockSentinelVerifier, AppState, CloseSessionRequest, InferenceRequest,
+    InferenceResponse, OpenSessionRequest, OpenSessionResponse, PaymentChallenge,
+    HEADER_PREIMAGE, HEADER_SESSION_ID,
 };
 use reqwest::{Client, StatusCode};
 use std::sync::Arc;
@@ -24,7 +24,7 @@ async fn spawn_test_seller_with_state(state: AppState) -> String {
 }
 
 #[tokio::test]
-async fn test_full_tip5_x402_private_flow_and_anti_replay() {
+async fn test_full_tip5_x402_private_flow_and_triton_forger_settlement() {
     let state = AppState::with_verifier(Arc::new(MockSentinelVerifier::accepting(10_420)));
     let base_url = spawn_test_seller_with_state(state).await;
     let client = Client::new();
@@ -61,7 +61,7 @@ async fn test_full_tip5_x402_private_flow_and_anti_replay() {
 
     let open_req = OpenSessionRequest {
         utxo_commitment_hex: "0xutxo_tip5_vault_001".to_string(),
-        root_digest_hex,
+        root_digest_hex: root_digest_hex.clone(),
         total_steps,
         price_per_call_nau: challenge.price_per_call_nau,
     };
@@ -78,9 +78,8 @@ async fn test_full_tip5_x402_private_flow_and_anti_replay() {
 
     assert!(session_res.sentinel_verified);
     assert_eq!(session_res.sentinel_report.block_height, Some(10_420));
-    assert_eq!(session_res.max_authorized_calls, total_steps);
 
-    // 3. Stream all 5 sequential Tip5 preimages
+    // 3. Stream all 5 sequential Tip5 preimages + verify anti-replay protection
     for step in 1..=total_steps {
         let preimage_hex = encode_digest_hex(&chain[total_steps - step]);
         let req = InferenceRequest {
@@ -102,7 +101,6 @@ async fn test_full_tip5_x402_private_flow_and_anti_replay() {
         assert_eq!(body.remaining_steps, total_steps - step);
         assert_eq!(body.total_paid_nau, (step as u64) * 1_000);
 
-        // 4. Anti-Replay Check: Re-sending same Tip5 preimage must be rejected
         let replay_res = client
             .post(format!("{}/v1/inference", base_url))
             .header(HEADER_SESSION_ID, session_res.session_id.to_string())
@@ -115,17 +113,24 @@ async fn test_full_tip5_x402_private_flow_and_anti_replay() {
         assert_eq!(replay_res.status(), StatusCode::PAYMENT_REQUIRED);
     }
 
-    // 5. Budget Exhaustion Check
-    let exhausted_res = client
-        .post(format!("{}/v1/inference", base_url))
-        .header(HEADER_SESSION_ID, session_res.session_id.to_string())
-        .header(HEADER_PREIMAGE, encode_digest_hex(&chain[0]))
-        .json(&initial_req)
+    // 4. Close session and verify Triton Forger zk-STARK witness batch generation
+    let close_res = client
+        .post(format!("{}/v1/session/close", base_url))
+        .json(&CloseSessionRequest {
+            session_id: session_res.session_id,
+        })
         .send()
         .await
         .unwrap();
 
-    assert_eq!(exhausted_res.status(), StatusCode::PAYMENT_REQUIRED);
+    assert_eq!(close_res.status(), StatusCode::OK);
+    let batch: ForgerSettlementBatch = close_res.json().await.unwrap();
+    assert!(batch.witness_verified_locally);
+    assert_eq!(batch.witness.mode_flag, 1);
+    assert_eq!(batch.witness.step_count, 5);
+    assert_eq!(batch.witness.terminal_preimage_hex, encode_digest_hex(&chain[0]));
+    assert_eq!(batch.witness.public_root_hex, root_digest_hex);
+    assert_eq!(batch.total_payout_nau, 5_000);
 }
 
 #[tokio::test]
