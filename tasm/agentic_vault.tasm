@@ -1,8 +1,8 @@
 // Neptune Agentic Commerce (x402-Private) - LockScript (`tasm/agentic_vault.tasm`)
 // Public Input (11 BFieldElements):
-//   [mode_flag, step_count, expiry_height, current_height, H_n[0..4], rate_nau, payout_nau]
+//   [mode_flag, step_count, expiry_height, current_height, H_n[4..0], rate_nau, payout_nau]
 // Secret Input (5 BFieldElements):
-//   [H_{n-k}[0..4]]
+//   [H_{n-k}[4..0]]
 
 read_io 1          // stack: [mode_flag]
 push 1
@@ -25,13 +25,11 @@ seller_claim_path:
     read_io 2      // discard expiry_height, current_height
     pop 2
 
-    // Read public committed session root H_n (5 elements) and reverse into digest order (st0 = H_n[0])
-    read_io 5
-    call reverse_5
+    // Read public committed session root H_n (5 elements)
+    read_io 5      // stack: [step_count, H_n[4..0]]
 
-    // Read secret terminal preimage H_{n-k} (5 elements) and reverse into digest order (st0 = H_{n-k}[0])
-    divine 5
-    call reverse_5
+    // Read secret terminal preimage H_{n-k} (5 elements) from non-determinism
+    divine 5       // stack: [step_count, H_n[4..0], H_{n-k}[4..0]]
 
     // Bring step_count to top of stack
     pick 10        // stack: [H_n[4..0], H_{n-k}[4..0], step_count]
@@ -50,14 +48,6 @@ seller_claim_path:
     push 1
     write_io 1
     halt
-
-// Reverses top 5 stack elements: [a, b, c, d, e] -> [e, d, c, b, a]
-reverse_5:
-    pick 4
-    pick 4
-    pick 4
-    pick 4
-    return
 
 // Loop invariant: [H_n[4..0], acc[4..0], remaining_steps]
 verify_tip5_chain:
