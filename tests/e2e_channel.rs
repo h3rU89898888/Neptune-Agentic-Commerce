@@ -1,12 +1,12 @@
 use neptune_agentic_commerce::{
-    build_router, generate_hash_chain, AppState, InferenceRequest, InferenceResponse,
-    OpenSessionRequest, OpenSessionResponse, PaymentChallenge, HEADER_PREIMAGE,
-    HEADER_SESSION_ID,
+    build_router, encode_digest_hex, generate_tip5_chain, AppState, InferenceRequest,
+    InferenceResponse, OpenSessionRequest, OpenSessionResponse, PaymentChallenge,
+    HEADER_PREIMAGE, HEADER_SESSION_ID,
 };
 use reqwest::{Client, StatusCode};
 use tokio::net::TcpListener;
+use twenty_first::prelude::{BFieldElement, Digest};
 
-/// Helper to spawn an isolated Seller Agent instance on an ephemeral OS port.
 async fn spawn_test_seller() -> String {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -22,11 +22,11 @@ async fn spawn_test_seller() -> String {
 }
 
 #[tokio::test]
-async fn test_full_x402_private_flow_and_anti_replay_protection() {
+async fn test_full_tip5_x402_private_flow_and_anti_replay() {
     let base_url = spawn_test_seller().await;
     let client = Client::new();
 
-    // 1. Unauthenticated request must trigger HTTP 402 Payment Required
+    // 1. Unauthenticated probe must return HTTP 402 Payment Required
     let initial_req = InferenceRequest {
         model: "triton-llm-70b-private".to_string(),
         prompt: "Initial unauthenticated probe".to_string(),
@@ -42,17 +42,23 @@ async fn test_full_x402_private_flow_and_anti_replay_protection() {
     assert_eq!(res.status(), StatusCode::PAYMENT_REQUIRED);
     let challenge: PaymentChallenge = res.json().await.unwrap();
     assert_eq!(challenge.protocol, "x402-Private/1.0");
-    assert_eq!(challenge.price_per_call_nau, 1_000);
+    assert!(challenge.hash_primitive.contains("Tip5"));
 
-    // 2. Generate 5-step hash chain and open a payment channel
+    // 2. Generate 5-step post-quantum Tip5 hash chain and open channel
     let total_steps = 5;
-    let seed = [7u8; 32];
-    let chain = generate_hash_chain(seed, total_steps);
-    let root_hash_hex = hex::encode(chain[total_steps]);
+    let seed = Digest::new([
+        BFieldElement::new(101),
+        BFieldElement::new(202),
+        BFieldElement::new(303),
+        BFieldElement::new(404),
+        BFieldElement::new(505),
+    ]);
+    let chain = generate_tip5_chain(seed, total_steps);
+    let root_digest_hex = encode_digest_hex(&chain[total_steps]);
 
     let open_req = OpenSessionRequest {
-        utxo_commitment_hex: "0xutxo_test_vault_001".to_string(),
-        root_hash_hex,
+        utxo_commitment_hex: "0xutxo_tip5_vault_001".to_string(),
+        root_digest_hex,
         total_steps,
         price_per_call_nau: challenge.price_per_call_nau,
     };
@@ -70,12 +76,12 @@ async fn test_full_x402_private_flow_and_anti_replay_protection() {
     assert!(session_res.sentinel_verified);
     assert_eq!(session_res.max_authorized_calls, total_steps);
 
-    // 3. Stream all 5 sequential preimages (H_4 -> H_3 -> H_2 -> H_1 -> H_0)
+    // 3. Stream all 5 sequential Tip5 preimages
     for step in 1..=total_steps {
-        let preimage_hex = hex::encode(chain[total_steps - step]);
+        let preimage_hex = encode_digest_hex(&chain[total_steps - step]);
         let req = InferenceRequest {
             model: "triton-llm-70b-private".to_string(),
-            prompt: format!("Query #{}", step),
+            prompt: format!("Tip5 Query #{}", step),
         };
 
         let paid_res = client
@@ -92,7 +98,7 @@ async fn test_full_x402_private_flow_and_anti_replay_protection() {
         assert_eq!(body.remaining_steps, total_steps - step);
         assert_eq!(body.total_paid_nau, (step as u64) * 1_000);
 
-        // 4. Anti-Replay Check: Re-sending the exact same preimage must fail with HTTP 402
+        // 4. Anti-Replay Check: Re-sending same Tip5 preimage must be rejected
         let replay_res = client
             .post(format!("{}/v1/inference", base_url))
             .header(HEADER_SESSION_ID, session_res.session_id.to_string())
@@ -102,19 +108,14 @@ async fn test_full_x402_private_flow_and_anti_replay_protection() {
             .await
             .unwrap();
 
-        assert_eq!(
-            replay_res.status(),
-            StatusCode::PAYMENT_REQUIRED,
-            "Replayed preimage at step {} should be rejected!",
-            step
-        );
+        assert_eq!(replay_res.status(), StatusCode::PAYMENT_REQUIRED);
     }
 
-    // 5. Budget Exhaustion Check: Next request after 0 remaining steps must fail with HTTP 402
+    // 5. Budget Exhaustion Check
     let exhausted_res = client
         .post(format!("{}/v1/inference", base_url))
         .header(HEADER_SESSION_ID, session_res.session_id.to_string())
-        .header(HEADER_PREIMAGE, hex::encode(chain[0]))
+        .header(HEADER_PREIMAGE, encode_digest_hex(&chain[0]))
         .json(&initial_req)
         .send()
         .await
