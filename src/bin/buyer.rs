@@ -1,6 +1,7 @@
 use neptune_agentic_commerce::{
-    encode_digest_hex, generate_tip5_chain, InferenceRequest, InferenceResponse,
-    OpenSessionRequest, OpenSessionResponse, PaymentChallenge, HEADER_PREIMAGE, HEADER_SESSION_ID,
+    encode_digest_hex, forger::ForgerSettlementBatch, generate_tip5_chain, CloseSessionRequest,
+    InferenceRequest, InferenceResponse, OpenSessionRequest, OpenSessionResponse,
+    PaymentChallenge, HEADER_PREIMAGE, HEADER_SESSION_ID,
 };
 use rand::Rng;
 use reqwest::{Client, StatusCode};
@@ -15,7 +16,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(" Neptune Agentic Commerce - Buyer Agent (Native Tip5 PoC)");
     println!("==============================================================\n");
 
-    // Step 1: Probe Seller API without payment headers to receive HTTP 402 challenge
     let probe_req = InferenceRequest {
         model: "triton-llm-70b-private".to_string(),
         prompt: "Synthesize proprietary alpha signal #1".to_string(),
@@ -38,7 +38,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         challenge.protocol, challenge.hash_primitive, challenge.price_per_call_nau
     );
 
-    // Step 2: Generate local post-quantum Tip5 hash chain H_0 .. H_n from random 5-element seed
     let total_steps = challenge.min_channel_steps;
     let mut rng = rand::thread_rng();
     let seed = Digest::new([
@@ -59,7 +58,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &root_digest_hex[..20]
     );
 
-    // Step 3: Open x402-Private session with Seller Agent
     let open_req = OpenSessionRequest {
         utxo_commitment_hex,
         root_digest_hex,
@@ -80,7 +78,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         session_res.session_id, session_res.sentinel_verified
     );
 
-    // Step 4: Stream sequential Tip5 preimages across 5 rapid API calls
     for call_num in 1..=5 {
         let preimage_index = total_steps - call_num;
         let preimage_hex = encode_digest_hex(&chain[preimage_index]);
@@ -109,6 +106,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    println!("\n[4] Completed 5 post-quantum Tip5 micropayments. Ready for Triton Forger batch settlement.");
+    let close_req = CloseSessionRequest {
+        session_id: session_res.session_id,
+    };
+    let batch: ForgerSettlementBatch = client
+        .post(format!("{}/v1/session/close", base_url))
+        .json(&close_req)
+        .send()
+        .await?
+        .json()
+        .await?;
+
+    println!(
+        "\n[4] Channel Closed -> Triton Forger Batch ID: {} | Steps Proven: {} | Payout: {} nau | Target: {}",
+        batch.batch_id, batch.witness.step_count, batch.total_payout_nau, batch.lockscript_target
+    );
     Ok(())
 }
