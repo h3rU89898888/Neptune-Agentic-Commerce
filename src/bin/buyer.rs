@@ -5,7 +5,7 @@ use neptune_agentic_commerce::{
 };
 use rand::Rng;
 use reqwest::{Client, StatusCode};
-use twenty_first::prelude::{BFieldElement, Digest};
+use triton_vm::twenty_first::prelude::{BFieldElement, Digest};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
