@@ -15,7 +15,7 @@ use forger::{ForgerSettlementBatch, TritonForgerBatcher};
 use sentinel::{MutatorSentinelClient, SentinelReport, UtxoVerifier};
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Instant};
-use twenty_first::prelude::{BFieldElement, Digest, Tip5};
+use triton_vm::twenty_first::prelude::{BFieldElement, Digest, Tip5};
 use uuid::Uuid;
 
 pub const HEADER_SESSION_ID: &str = "X-Neptune-Session-Id";
