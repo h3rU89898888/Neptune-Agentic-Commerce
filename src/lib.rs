@@ -1,3 +1,4 @@
+pub mod forger;
 pub mod sentinel;
 
 use axum::{
@@ -8,6 +9,7 @@ use axum::{
     Json, Router,
 };
 use dashmap::DashMap;
+use forger::{ForgerSettlementBatch, TritonForgerBatcher};
 use sentinel::{MutatorSentinelClient, SentinelReport, UtxoVerifier};
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Instant};
@@ -100,6 +102,11 @@ pub struct OpenSessionResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloseSessionRequest {
+    pub session_id: Uuid,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InferenceRequest {
     pub model: String,
     pub prompt: String,
@@ -114,7 +121,9 @@ pub struct InferenceResponse {
 }
 
 pub struct ChannelState {
+    pub root_digest: Digest,
     pub last_verified_digest: Digest,
+    pub total_steps: usize,
     pub remaining_steps: usize,
     pub price_per_call_nau: u64,
     pub total_paid_nau: u64,
@@ -150,6 +159,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(|| async { "OK" }))
         .route("/v1/session/open", post(open_session))
+        .route("/v1/session/close", post(close_session))
         .route("/v1/inference", post(handle_inference))
         .with_state(state)
 }
@@ -161,7 +171,6 @@ async fn open_session(
     let root_digest = decode_digest_hex(&req.root_digest_hex)
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-    // Query Mutator Sentinel ($MTR node) via `utxoindex_wasMined`
     let report = state
         .sentinel
         .verify_utxo_mined(&req.utxo_commitment_hex)
@@ -182,7 +191,9 @@ async fn open_session(
     state.channels.insert(
         session_id,
         ChannelState {
+            root_digest,
             last_verified_digest: root_digest,
+            total_steps: req.total_steps,
             remaining_steps: req.total_steps,
             price_per_call_nau: req.price_per_call_nau,
             total_paid_nau: 0,
@@ -197,6 +208,31 @@ async fn open_session(
         sentinel_report: report,
         max_authorized_calls: req.total_steps,
     }))
+}
+
+/// Closes an active payment channel and assembles a Triton VM zk-STARK witness batch
+/// for delegated proving by staked `$MTR` Triton Forgers.
+async fn close_session(
+    State(state): State<AppState>,
+    Json(req): Json<CloseSessionRequest>,
+) -> Result<Json<ForgerSettlementBatch>, (StatusCode, String)> {
+    let (_, channel) = state
+        .channels
+        .remove(&req.session_id)
+        .ok_or((StatusCode::NOT_FOUND, "Unknown or already closed session".to_string()))?;
+
+    let batch = TritonForgerBatcher::prepare_settlement_batch(
+        req.session_id,
+        channel.utxo_commitment_hex,
+        channel.last_verified_digest,
+        channel.root_digest,
+        channel.total_steps,
+        channel.remaining_steps,
+        channel.total_paid_nau,
+    )
+    .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+
+    Ok(Json(batch))
 }
 
 async fn handle_inference(
