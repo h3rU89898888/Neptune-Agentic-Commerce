@@ -1,25 +1,114 @@
 pub mod broadcaster;
 pub mod forger;
 
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{Html, IntoResponse},
+    routing::{get, post},
+    Json, Router,
+};
+use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tower_http::cors::CorsLayer;
 use triton_vm::twenty_first::prelude::{BFieldElement, Digest, Tip5};
 use uuid::Uuid;
 
 pub const HEADER_SESSION_ID: &str = "x-session-id";
 pub const HEADER_PREIMAGE: &str = "x-preimage";
 
+pub mod sentinel {
+    use async_trait::async_trait;
+
+    #[async_trait]
+    pub trait SentinelVerifier: Send + Sync {
+        async fn verify_utxo(&self, utxo_commitment_hex: &str, expected_amount: u64) -> bool;
+    }
+
+    #[derive(Debug, Clone, Default)]
+    pub struct MockSentinelVerifier;
+
+    impl MockSentinelVerifier {
+        pub fn new() -> Self {
+            Self
+        }
+    }
+
+    #[async_trait]
+    impl SentinelVerifier for MockSentinelVerifier {
+        async fn verify_utxo(&self, utxo_commitment_hex: &str, _expected_amount: u64) -> bool {
+            !utxo_commitment_hex.is_empty()
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionRecord {
+    pub current_digest: String,
+    pub remaining_steps: u64,
+    pub price_per_call_nau: u64,
+    pub utxo_commitment_hex: String,
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub sessions: Arc<DashMap<Uuid, SessionRecord>>,
+    pub price_per_call_nau: u64,
+    pub verifier: Arc<dyn sentinel::SentinelVerifier>,
+}
+
+impl AppState {
+    pub fn new(verifier: Arc<dyn sentinel::SentinelVerifier>) -> Self {
+        Self {
+            sessions: Arc::new(DashMap::new()),
+            price_per_call_nau: 100,
+            verifier,
+        }
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new(Arc::new(sentinel::MockSentinelVerifier::new()))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PaymentChallenge {
+    #[serde(default = "default_session_endpoint")]
     pub session_endpoint: String,
+    #[serde(default)]
+    pub price_per_call_nau: u64,
+    #[serde(default)]
     pub cost_per_call: u64,
+    #[serde(default = "default_currency")]
     pub currency: String,
     #[serde(default)]
     pub promotion: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+fn default_session_endpoint() -> String {
+    "/v1/session/open".to_string()
+}
+
+fn default_currency() -> String {
+    "NAU".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct OpenSessionRequest {
+    #[serde(default)]
+    pub utxo_commitment_hex: String,
+    #[serde(default)]
+    pub root_digest_hex: String,
+    #[serde(default)]
+    pub total_steps: u64,
+    #[serde(default)]
+    pub price_per_call_nau: u64,
+    #[serde(default)]
     pub anchor_digest: String,
+    #[serde(default)]
     pub deposit_amount: u64,
     #[serde(default)]
     pub promo_code: Option<String>,
@@ -28,25 +117,39 @@ pub struct OpenSessionRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpenSessionResponse {
     pub session_id: Uuid,
+    pub sentinel_verified: bool,
     pub initial_credits: u64,
     pub status: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct InferenceRequest {
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
     pub prompt: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InferenceResponse {
     pub output: String,
+    pub remaining_steps: u64,
     pub remaining_credits: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CloseSessionRequest {
     pub session_id: Uuid,
+    #[serde(default)]
     pub final_preimage: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SettlementBatch {
+    pub session_id: Uuid,
+    pub settled_calls: u64,
+    pub total_payout_nau: u64,
+    pub final_digest_hex: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,6 +157,7 @@ pub struct CloseSessionResponse {
     pub session_id: Uuid,
     pub refunded_credits: u64,
     pub status: String,
+    pub settlement_batch: SettlementBatch,
 }
 
 pub type OpenSessionReq = OpenSessionRequest;
@@ -102,4 +206,202 @@ pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
         chain.push(current);
     }
     chain
+}
+
+pub fn build_router(state: AppState) -> Router {
+    Router::new()
+        .route("/", get(serve_index))
+        .route("/v1/session/open", post(open_session))
+        .route("/v1/inference", post(handle_inference))
+        .route("/v1/session/close", post(close_session))
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}
+
+async fn serve_index() -> Html<&'static str> {
+    Html(include_str!("../frontend/index.html"))
+}
+
+async fn open_session(
+    State(state): State<AppState>,
+    Json(payload): Json<OpenSessionRequest>,
+) -> impl IntoResponse {
+    let root_hex = if !payload.root_digest_hex.is_empty() {
+        payload.root_digest_hex.clone()
+    } else {
+        payload.anchor_digest.clone()
+    };
+
+    if decode_digest_hex(&root_hex).is_err() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Invalid root_digest_hex / anchor_digest" })),
+        )
+            .into_response();
+    }
+
+    let price = if payload.price_per_call_nau > 0 {
+        payload.price_per_call_nau
+    } else {
+        state.price_per_call_nau
+    };
+
+    let bonus = match payload.promo_code.as_deref() {
+        Some("NEPTUNE50") => 5,
+        _ => 0,
+    };
+
+    let steps = if payload.total_steps > 0 {
+        payload.total_steps + bonus
+    } else if payload.deposit_amount > 0 {
+        (payload.deposit_amount / price).max(1) + bonus
+    } else {
+        bonus
+    };
+
+    let utxo = if payload.utxo_commitment_hex.is_empty() {
+        "0xdefault_utxo".to_string()
+    } else {
+        payload.utxo_commitment_hex
+    };
+
+    let verified = state.verifier.verify_utxo(&utxo, steps * price).await;
+    if !verified {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "UTXO verification failed" })),
+        )
+            .into_response();
+    }
+
+    let session_id = Uuid::new_v4();
+    state.sessions.insert(
+        session_id,
+        SessionRecord {
+            current_digest: root_hex,
+            remaining_steps: steps,
+            price_per_call_nau: price,
+            utxo_commitment_hex: utxo,
+        },
+    );
+
+    (
+        StatusCode::OK,
+        Json(OpenSessionResponse {
+            session_id,
+            sentinel_verified: verified,
+            initial_credits: steps * price,
+            status: "OPEN".to_string(),
+        }),
+    )
+        .into_response()
+}
+
+async fn handle_inference(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<InferenceRequest>,
+) -> impl IntoResponse {
+    let session_header = headers
+        .get(HEADER_SESSION_ID)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| Uuid::parse_str(s).ok());
+
+    let preimage_header = headers
+        .get(HEADER_PREIMAGE)
+        .and_then(|v| v.to_str().ok());
+
+    let (Some(session_id), Some(preimage_hex)) = (session_header, preimage_header) else {
+        let challenge = PaymentChallenge {
+            session_endpoint: "/v1/session/open".to_string(),
+            price_per_call_nau: state.price_per_call_nau,
+            cost_per_call: state.price_per_call_nau,
+            currency: "NAU".to_string(),
+            promotion: Some("Use promo_code NEPTUNE50 for +5 bonus calls".to_string()),
+        };
+        return (StatusCode::PAYMENT_REQUIRED, Json(challenge)).into_response();
+    };
+
+    let Ok(preimage_digest) = decode_digest_hex(preimage_hex) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Invalid preimage format" })),
+        )
+            .into_response();
+    };
+
+    let Some(mut session) = state.sessions.get_mut(&session_id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Session not found" })),
+        )
+            .into_response();
+    };
+
+    if session.remaining_steps == 0 {
+        return (
+            StatusCode::PAYMENT_REQUIRED,
+            Json(serde_json::json!({ "error": "Insufficient remaining steps" })),
+        )
+            .into_response();
+    }
+
+    let hashed_hex = encode_digest_hex(&tip5_hash_step(&preimage_digest));
+    if hashed_hex != session.current_digest {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "Invalid hash chain preimage" })),
+        )
+            .into_response();
+    }
+
+    session.current_digest = preimage_hex.to_string();
+    session.remaining_steps -= 1;
+
+    let rem_steps = session.remaining_steps;
+    let rem_credits = rem_steps * session.price_per_call_nau;
+    let model_name = if payload.model.is_empty() {
+        "triton-llm"
+    } else {
+        &payload.model
+    };
+
+    let response = InferenceResponse {
+        output: format!("[{}] Processed: {}", model_name, payload.prompt),
+        remaining_steps: rem_steps,
+        remaining_credits: rem_credits,
+    };
+
+    (StatusCode::OK, Json(response)).into_response()
+}
+
+async fn close_session(
+    State(state): State<AppState>,
+    Json(payload): Json<CloseSessionRequest>,
+) -> impl IntoResponse {
+    if let Some((_, record)) = state.sessions.remove(&payload.session_id) {
+        let refunded = record.remaining_steps * record.price_per_call_nau;
+        let batch = SettlementBatch {
+            session_id: payload.session_id,
+            settled_calls: 0,
+            total_payout_nau: 0,
+            final_digest_hex: record.current_digest,
+        };
+        (
+            StatusCode::OK,
+            Json(CloseSessionResponse {
+                session_id: payload.session_id,
+                refunded_credits: refunded,
+                status: "CLOSED".to_string(),
+                settlement_batch: batch,
+            }),
+        )
+            .into_response()
+    } else {
+        (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Session not found" })),
+        )
+            .into_response()
+    }
 }
