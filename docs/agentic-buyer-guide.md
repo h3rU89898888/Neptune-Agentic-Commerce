@@ -50,3 +50,57 @@ To optimize route waypoints, rudder trim, and fuel burn against strong tidal cur
           | 6. Auto-Renewal when credits <= 10%: mint new nullifier -> send RENEW_STREAM       |
           |----------------------------------------------------->|                             |
           |                          |                           |                             |
+
+### 1.2 Actor Responsibilities & Cryptographic Boundaries
+
+| Actor | Core Responsibility | Privacy & Security Guarantee |
+| :--- | :--- | :--- |
+| **Autonomous Ship AI Agent** | Discovers Sunda Strait streams, verifies oracle collateral, mints blind vouchers, validates signed packets, and feeds autopilot controls. | Runs in `< 150 MB RAM` on edge maritime hardware; never links vessel UTXO identity to queried coordinates. |
+| **Velum Dark Pool & Mutator Sentinel** | Executes shielded `NPT -> $MTR` swaps at a Uniform Clearing Price and serves compact Mutator Set proofs over satellite/maritime links. | Eliminates MEV front-running and hides order sizes via recursive Triton VM zk-STARK batching. |
+| **Neptune Command Centre** | Indexes active maritime telemetry oracles, verifies `$MTR` voucher commitments/nullifiers, and enforces replay protection. | Stateless bearer verification (`VoucherNullifierRegistry`); cannot trace voucher spenders back to vessel wallets. |
+| **Maritime Data Oracle** | Publishes real-time Sunda Strait sea-state telemetry (buoy, HF radar, and AIS-derived hydrographic data) signed with `provider_pubkey`. | Backs data accuracy with locked `$MTR` collateral (`provider_stake_mtr`), subject to slashing on falsified/stale readings. |
+
+### 1.3 State Lifecycle Summary
+
+1. **Discovery Phase (Unauthenticated):** Read-only catalog lookup against the Command Centre directory (`POST /v1/directory/search`).
+2. **Shielded Funding Phase (On-Chain / UTXO):** Optional dark-pool swap into `$MTR` followed by local generation of an unlinkable `MtrVoucherProof`.
+3. **Streaming Phase (Stateless Bearer Auth):** Single-round-trip WebSocket connection authorized via `Velum-MTR-Voucher`, delivering signed telemetry payloads to the ship's navigation engine until credits deplete or renew in-band (`RENEW_STREAM`).
+
+---
+
+## 2. Step-by-Step Developer Workflow
+
+### Step 1: Initialize Onboard Light Wallet & Sync UTXO State
+
+Before entering the Sunda Strait approach corridor, the vessel's AI Agent initializes its local post-quantum wallet client (`< 150 MB RAM` footprint, optimized for bandwidth-constrained maritime VSAT/Starlink links):
+
+1. **Load Post-Quantum Keys:** Initialize the vessel agent's local lattice/hash-based keypair in encrypted memory.
+2. **Sync Mutator Set Proofs:** Connect to a **Mutator Sentinel** RPC node (`--utxo-index`) to fetch compact Mutator Set membership proofs for the agent's unspent UTXOs without downloading the full Neptune Cash blockchain.
+3. **Ensure `$MTR` Liquidity for Transit Window:**
+   * Verify whether the vessel's operational treasury holds sufficient **`$MTR`** for the planned 4-hour strait crossing.
+   * **Automatic Dark Pool Swap (If needed):** If the agent only holds **`NPT`** or **`zUSD`**, submit a shielded `SwapIntent` (`NPT -> $MTR` or `zUSD -> $MTR`) to a **Velum ZK-Solver**. The swap settles at a **Uniform Clearing Price** with zero mempool leakage.
+
+---
+
+### Step 2: Query the Service Discovery Directory for Sunda Strait Telemetry
+
+The autonomous ship's AI Agent queries the **Neptune Agentic Command Centre** directory endpoint to locate certified maritime telemetry oracles covering the Sunda Strait shipping lanes. No wallet authentication is required at this stage.
+
+#### 2.1 Send Discovery Request
+
+```http
+POST https://neptune-command.io
+Content-Type: application/json
+{
+  "category": "maritime-telemetry",
+  "metric": "sea-state-actual",
+  "region": {
+    "name": "sunda-strait",
+    "bbox": [-6.25, 105.70, -5.85, 106.10]
+  },
+  "requirements": {
+    "max_latency_ms": 5000,
+    "min_update_interval_sec": 10,
+    "payment_asset": "MTR"
+  }
+}
