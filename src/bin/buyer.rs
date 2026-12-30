@@ -4,26 +4,22 @@ use neptune_agentic_commerce::{
     PaymentChallenge, HEADER_PREIMAGE, HEADER_SESSION_ID,
 };
 use rand::Rng;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, Response, StatusCode};
 use triton_vm::twenty_first::prelude::{BFieldElement, Digest};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let base_url = "http://127.0.0.1:8080";
+    let base_url =
+        std::env::var("SELLER_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string());
     let client = Client::new();
 
-    println!("==============================================================");
-    println!(" Neptune Agentic Commerce - Buyer Agent (v0.3.0 Triton VM)");
-    println!("==============================================================\n");
-
-    let probe_req = InferenceRequest {
-        model: "triton-llm-70b-private".to_string(),
-        prompt: "Synthesize proprietary alpha signal #1".to_string(),
+    let initial_req = InferenceRequest {
+        prompt: "Hello Neptune Cash Agent".to_string(),
     };
 
-    let res = client
+    let res: Response = client
         .post(format!("{}/v1/inference", base_url))
-        .json(&probe_req)
+        .json(&initial_req)
         .send()
         .await?;
 
@@ -33,12 +29,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let challenge: PaymentChallenge = res.json().await?;
-    println!(
-        "[1] Received HTTP 402 -> Protocol: {} | Hash: {} | Rate: {} nau/call",
-        challenge.protocol, challenge.hash_primitive, challenge.price_per_call_nau
-    );
 
-    let total_steps = challenge.min_channel_steps;
     let mut rng = rand::thread_rng();
     let seed = Digest::new([
         BFieldElement::new(rng.gen()),
@@ -48,21 +39,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         BFieldElement::new(rng.gen()),
     ]);
 
-    let chain = generate_tip5_chain(seed, total_steps);
-    let root_digest_hex = encode_digest_hex(&chain[total_steps]);
-    let utxo_commitment_hex = "0xutxo_npt_vault_7a3f9c21b84e01d5".to_string();
-
-    println!(
-        "[2] Generated {}-step Tip5 chain | Public Root H_n: {}...",
-        total_steps,
-        &root_digest_hex[..20]
-    );
+    let chain = generate_tip5_chain(seed, 5);
+    let anchor_hex = encode_digest_hex(chain.last().unwrap());
 
     let open_req = OpenSessionRequest {
-        utxo_commitment_hex,
-        root_digest_hex,
-        total_steps,
-        price_per_call_nau: challenge.price_per_call_nau,
+        anchor_digest: anchor_hex,
+        deposit_amount: challenge.cost_per_call * 5,
+        promo_code: None,
     };
 
     let session_res: OpenSessionResponse = client
@@ -73,42 +56,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .json()
         .await?;
 
-    println!(
-        "[3] Session Opened -> ID: {} | Sentinel Verified: {}\n",
-        session_res.session_id, session_res.sentinel_verified
-    );
+    let preimage_hex = encode_digest_hex(&chain[chain.len() - 2]);
+    let req_body = InferenceRequest {
+        prompt: "Paid inference request".to_string(),
+    };
 
-    for call_num in 1..=5 {
-        let preimage_index = total_steps - call_num;
-        let preimage_hex = encode_digest_hex(&chain[preimage_index]);
+    let paid_res: InferenceResponse = client
+        .post(format!("{}/v1/inference", base_url))
+        .header(HEADER_SESSION_ID, session_res.session_id.to_string())
+        .header(HEADER_PREIMAGE, preimage_hex.clone())
+        .json(&req_body)
+        .send()
+        .await?
+        .json()
+        .await?;
 
-        let req_body = InferenceRequest {
-            model: "triton-llm-70b-private".to_string(),
-            prompt: format!("Confidential R&D inference query #{}", call_num),
-        };
-
-        let paid_res: InferenceResponse = client
-            .post(format!("{}/v1/inference", base_url))
-            .header(HEADER_SESSION_ID, session_res.session_id.to_string())
-            .header(HEADER_PREIMAGE, preimage_hex)
-            .json(&req_body)
-            .send()
-            .await?
-            .json()
-            .await?;
-
-        println!(
-            "  Call #{}: Tip5 Verified in {} ns | Paid: {} nau | Remaining: {} steps",
-            call_num,
-            paid_res.verification_latency_ns,
-            paid_res.total_paid_nau,
-            paid_res.remaining_steps
-        );
-    }
+    println!("Inference response: {:?}", paid_res);
 
     let close_req = CloseSessionRequest {
         session_id: session_res.session_id,
+        final_preimage: preimage_hex,
     };
+
     let closed: CloseSessionResponse = client
         .post(format!("{}/v1/session/close", base_url))
         .json(&close_req)
@@ -117,11 +86,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .json()
         .await?;
 
-    println!(
-        "\n[4] Channel Closed -> Triton VM Cycles: {} | Public Output: {:?} | L1 Status: {}",
-        closed.settlement_batch.vm_receipt.vm_cycles,
-        closed.settlement_batch.vm_receipt.public_output,
-        closed.broadcast_receipt.status
-    );
+    println!("Session closed: {:?}", closed);
     Ok(())
 }
