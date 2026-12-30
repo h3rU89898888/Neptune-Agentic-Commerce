@@ -1,8 +1,8 @@
 pub mod broadcaster;
 pub mod forger;
+
 use serde::{Deserialize, Serialize};
 use triton_vm::twenty_first::prelude::{BFieldElement, Digest, Tip5};
-use triton_vm::twenty_first::util_types::algebraic_hasher::AlgebraicHasher;
 use uuid::Uuid;
 
 pub const HEADER_SESSION_ID: &str = "x-session-id";
@@ -85,17 +85,21 @@ pub fn decode_digest_hex(hex_str: &str) -> Result<Digest, String> {
     Ok(Digest::new(elements))
 }
 
+pub fn tip5_hash_step(digest: &Digest) -> Digest {
+    Tip5::hash(digest)
+}
+
+pub fn hash_tip5_digest(digest: &Digest) -> Digest {
+    Tip5::hash(digest)
+}
+
 pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
     let mut chain = Vec::with_capacity(steps + 1);
     let mut current = seed;
     chain.push(current);
     for _ in 0..steps {
-        current = Tip5::hash(&current);
+        current = tip5_hash_step(&current);
         chain.push(current);
     }
     chain
-}
-
-pub fn hash_tip5_digest(digest: &Digest) -> Digest {
-    Tip5::hash(digest)
 }
