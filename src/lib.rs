@@ -225,11 +225,11 @@ pub fn decode_digest_hex(hex_str: &str) -> Result<Digest, String> {
 }
 
 pub fn tip5_hash_step(digest: &Digest) -> Digest {
-    Tip5::hash(digest)
+    Tip5::hash_pair(*digest, Digest::default())
 }
 
 pub fn hash_tip5_digest(digest: &Digest) -> Digest {
-    Tip5::hash(digest)
+    Tip5::hash_pair(*digest, Digest::default())
 }
 
 pub fn generate_tip5_chain(seed: Digest, steps: usize) -> Vec<Digest> {
