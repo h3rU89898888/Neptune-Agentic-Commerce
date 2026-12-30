@@ -52,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let open_req = OpenSessionRequest {
         utxo_commitment_hex: "0xutxo_tip5_vault_001".to_string(),
         root_digest_hex: anchor_hex.clone(),
-        total_steps: total_steps as u64,
+        total_steps,
         price_per_call_nau: price,
         anchor_digest: anchor_hex,
         deposit_amount: price * (total_steps as u64),
