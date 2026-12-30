@@ -1,3 +1,5 @@
+pub mod broadcaster;
+pub mod forger;
 use serde::{Deserialize, Serialize};
 use triton_vm::twenty_first::prelude::{BFieldElement, Digest, Tip5};
 use triton_vm::twenty_first::util_types::algebraic_hasher::AlgebraicHasher;
