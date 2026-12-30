@@ -14,6 +14,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new();
 
     let initial_req = InferenceRequest {
+        model: "triton-llm-70b-private".to_string(),
         prompt: "Hello Neptune Cash Agent".to_string(),
     };
 
@@ -39,12 +40,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         BFieldElement::new(rng.gen()),
     ]);
 
-    let chain = generate_tip5_chain(seed, 5);
+    let total_steps = 5;
+    let chain = generate_tip5_chain(seed, total_steps);
     let anchor_hex = encode_digest_hex(chain.last().unwrap());
+    let price = if challenge.price_per_call_nau > 0 {
+        challenge.price_per_call_nau
+    } else {
+        challenge.cost_per_call
+    };
 
     let open_req = OpenSessionRequest {
+        utxo_commitment_hex: "0xutxo_tip5_vault_001".to_string(),
+        root_digest_hex: anchor_hex.clone(),
+        total_steps: total_steps as u64,
+        price_per_call_nau: price,
         anchor_digest: anchor_hex,
-        deposit_amount: challenge.cost_per_call * 5,
+        deposit_amount: price * (total_steps as u64),
         promo_code: None,
     };
 
@@ -58,6 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let preimage_hex = encode_digest_hex(&chain[chain.len() - 2]);
     let req_body = InferenceRequest {
+        model: "triton-llm-70b-private".to_string(),
         prompt: "Paid inference request".to_string(),
     };
 
