@@ -50,7 +50,7 @@ async fn main() {
 }
 
 async fn serve_index() -> Html<&'static str> {
-    Html(include_str!("../../index.html"))
+    Html(include_str!("../../frontend/index.html"))
 }
 
 async fn open_session(
