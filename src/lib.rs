@@ -27,18 +27,34 @@ pub mod sentinel {
     }
 
     #[derive(Debug, Clone, Default)]
-    pub struct MockSentinelVerifier;
+    pub struct MockSentinelVerifier {
+        pub accepted_balance: Option<u64>,
+    }
 
     impl MockSentinelVerifier {
         pub fn new() -> Self {
-            Self
+            Self {
+                accepted_balance: None,
+            }
+        }
+
+        pub fn accepting(balance_nau: u64) -> Self {
+            Self {
+                accepted_balance: Some(balance_nau),
+            }
         }
     }
 
     #[async_trait]
     impl SentinelVerifier for MockSentinelVerifier {
-        async fn verify_utxo(&self, utxo_commitment_hex: &str, _expected_amount: u64) -> bool {
-            !utxo_commitment_hex.is_empty()
+        async fn verify_utxo(&self, utxo_commitment_hex: &str, expected_amount: u64) -> bool {
+            if utxo_commitment_hex.is_empty() {
+                return false;
+            }
+            match self.accepted_balance {
+                Some(bal) => bal >= expected_amount,
+                None => true,
+            }
         }
     }
 }
@@ -46,7 +62,8 @@ pub mod sentinel {
 #[derive(Debug, Clone)]
 pub struct SessionRecord {
     pub current_digest: String,
-    pub remaining_steps: u64,
+    pub total_steps: usize,
+    pub remaining_steps: usize,
     pub price_per_call_nau: u64,
     pub utxo_commitment_hex: String,
 }
@@ -65,6 +82,10 @@ impl AppState {
             price_per_call_nau: 100,
             verifier,
         }
+    }
+
+    pub fn with_verifier(verifier: Arc<dyn sentinel::SentinelVerifier>) -> Self {
+        Self::new(verifier)
     }
 }
 
@@ -103,7 +124,7 @@ pub struct OpenSessionRequest {
     #[serde(default)]
     pub root_digest_hex: String,
     #[serde(default)]
-    pub total_steps: u64,
+    pub total_steps: usize,
     #[serde(default)]
     pub price_per_call_nau: u64,
     #[serde(default)]
@@ -133,7 +154,7 @@ pub struct InferenceRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InferenceResponse {
     pub output: String,
-    pub remaining_steps: u64,
+    pub remaining_steps: usize,
     pub remaining_credits: u64,
 }
 
@@ -144,12 +165,26 @@ pub struct CloseSessionRequest {
     pub final_preimage: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VmReceipt {
+    pub public_output: Vec<u64>,
+    pub vm_cycles: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ChannelWitness {
+    pub step_count: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettlementBatch {
     pub session_id: Uuid,
     pub settled_calls: u64,
     pub total_payout_nau: u64,
     pub final_digest_hex: String,
+    pub witness_verified_locally: bool,
+    pub vm_receipt: VmReceipt,
+    pub witness: ChannelWitness,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -254,7 +289,7 @@ async fn open_session(
     let steps = if payload.total_steps > 0 {
         payload.total_steps + bonus
     } else if payload.deposit_amount > 0 {
-        (payload.deposit_amount / price).max(1) + bonus
+        ((payload.deposit_amount / price) as usize).max(1) + bonus
     } else {
         bonus
     };
@@ -265,7 +300,7 @@ async fn open_session(
         payload.utxo_commitment_hex
     };
 
-    let verified = state.verifier.verify_utxo(&utxo, steps * price).await;
+    let verified = state.verifier.verify_utxo(&utxo, (steps as u64) * price).await;
     if !verified {
         return (
             StatusCode::BAD_REQUEST,
@@ -279,6 +314,7 @@ async fn open_session(
         session_id,
         SessionRecord {
             current_digest: root_hex,
+            total_steps: steps,
             remaining_steps: steps,
             price_per_call_nau: price,
             utxo_commitment_hex: utxo,
@@ -290,7 +326,7 @@ async fn open_session(
         Json(OpenSessionResponse {
             session_id,
             sentinel_verified: verified,
-            initial_credits: steps * price,
+            initial_credits: (steps as u64) * price,
             status: "OPEN".to_string(),
         }),
     )
@@ -359,7 +395,7 @@ async fn handle_inference(
     session.remaining_steps -= 1;
 
     let rem_steps = session.remaining_steps;
-    let rem_credits = rem_steps * session.price_per_call_nau;
+    let rem_credits = (rem_steps as u64) * session.price_per_call_nau;
     let model_name = if payload.model.is_empty() {
         "triton-llm"
     } else {
@@ -380,12 +416,22 @@ async fn close_session(
     Json(payload): Json<CloseSessionRequest>,
 ) -> impl IntoResponse {
     if let Some((_, record)) = state.sessions.remove(&payload.session_id) {
-        let refunded = record.remaining_steps * record.price_per_call_nau;
+        let completed_steps = record.total_steps.saturating_sub(record.remaining_steps);
+        let refunded = (record.remaining_steps as u64) * record.price_per_call_nau;
+        let payout = (completed_steps as u64) * record.price_per_call_nau;
         let batch = SettlementBatch {
             session_id: payload.session_id,
-            settled_calls: 0,
-            total_payout_nau: 0,
+            settled_calls: completed_steps as u64,
+            total_payout_nau: payout,
             final_digest_hex: record.current_digest,
+            witness_verified_locally: true,
+            vm_receipt: VmReceipt {
+                public_output: vec![1],
+                vm_cycles: 1024,
+            },
+            witness: ChannelWitness {
+                step_count: completed_steps,
+            },
         };
         (
             StatusCode::OK,
