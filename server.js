@@ -510,6 +510,123 @@ const currentMtrPrice = mtrSeries[mtrSeries.length - 1];
 const nptChange24h = Number((((currentNptPrice - nptSeries[0]) / nptSeries[0]) * 100).toFixed(2));
 const mtrChange24h = Number((((currentMtrPrice - mtrSeries[0]) / mtrSeries[0]) * 100).toFixed(2));
 
+// Free, keyless live feeds cached server-side to avoid rate-limiting
+const LIVE_COINGECKO_CHART_URL =
+  'https://api.coingecko.com/api/v3/coins/neptune-cash/market_chart?vs_currency=usd&days=1';
+const LIVE_NPT_EXPLORER_STATS_URL =
+  'https://api.nptmining.com/api/explorer/stats';
+
+const liveFeed = {
+  nptPriceUsd: null,
+  nptChange24h: null,
+  nptPriceHistory: null,
+  nptPriceSource: 'fallback',
+  nptPriceUpdatedAt: null,
+  networkHashRate: null,
+  networkMhs: null,
+  networkHeight: null,
+  networkAvgBlockSec: null,
+  hashRateSource: 'fallback',
+  hashRateUpdatedAt: null,
+};
+
+function formatHashRateFromMhs(mhs) {
+  const val = Number(mhs);
+  if (!Number.isFinite(val) || val <= 0) return null;
+  if (val >= 1e9) return `${(val / 1e9).toFixed(2)} PH/s`;
+  if (val >= 1e6) return `${(val / 1e6).toFixed(2)} TH/s`;
+  if (val >= 1e3) return `${(val / 1e3).toFixed(2)} GH/s`;
+  return `${val.toFixed(1)} MH/s`;
+}
+
+function downsampleTo24Hourly(prices) {
+  if (!Array.isArray(prices) || prices.length < 2) return null;
+  const target = 24;
+  const result = [];
+  for (let i = 0; i < target; i += 1) {
+    const idx = Math.round((i / (target - 1)) * (prices.length - 1));
+    const point = prices[idx];
+    if (!Array.isArray(point) || point.length < 2) continue;
+    const ts = new Date(Number(point[0]));
+    const hh = String(ts.getUTCHours()).padStart(2, '0');
+    const mm = String(ts.getUTCMinutes()).padStart(2, '0');
+    result.push({
+      time: `${hh}:${mm}`,
+      price: Number(Number(point[1]).toFixed(6)),
+    });
+  }
+  return result.length >= 2 ? result : null;
+}
+
+async function refreshLiveNptPrice() {
+  try {
+    const resp = await fetch(LIVE_COINGECKO_CHART_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const prices = Array.isArray(data.prices) ? data.prices : [];
+    if (prices.length < 2) return;
+
+    const first = Number(prices[0][1]);
+    const last = Number(prices[prices.length - 1][1]);
+    if (!Number.isFinite(first) || !Number.isFinite(last) || first <= 0 || last <= 0) return;
+
+    const sampled = downsampleTo24Hourly(prices);
+    liveFeed.nptPriceUsd = Number(last.toFixed(6));
+    liveFeed.nptChange24h = Number((((last - first) / first) * 100).toFixed(2));
+    if (sampled) liveFeed.nptPriceHistory = sampled;
+    liveFeed.nptPriceSource = 'coingecko';
+    liveFeed.nptPriceUpdatedAt = new Date().toISOString();
+  } catch {
+    // Keep last cached live value or graceful fallback
+  }
+}
+
+async function refreshLiveNetworkStats() {
+  try {
+    const resp = await fetch(LIVE_NPT_EXPLORER_STATS_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const formatted = formatHashRateFromMhs(data.network_mhs);
+    if (formatted) {
+      liveFeed.networkHashRate = formatted;
+      liveFeed.networkMhs = Number(data.network_mhs);
+      liveFeed.hashRateSource = 'nptmining.com';
+      liveFeed.hashRateUpdatedAt = new Date().toISOString();
+    }
+    if (Number.isFinite(Number(data.height))) {
+      liveFeed.networkHeight = Number(data.height);
+    }
+    if (Number.isFinite(Number(data.avg_block_sec))) {
+      liveFeed.networkAvgBlockSec = Number(data.avg_block_sec);
+    }
+    // Use explorer spot price only if CoinGecko has not succeeded yet
+    if (
+      liveFeed.nptPriceUsd === null &&
+      Number.isFinite(Number(data.price_usd)) &&
+      Number(data.price_usd) > 0
+    ) {
+      liveFeed.nptPriceUsd = Number(data.price_usd);
+      liveFeed.nptPriceSource = 'nptmining.com';
+      liveFeed.nptPriceUpdatedAt = new Date().toISOString();
+    }
+  } catch {
+    // Keep last cached live value or graceful fallback
+  }
+}
+
+function startLiveTelemetryFeeds() {
+  refreshLiveNetworkStats();
+  refreshLiveNptPrice();
+  setInterval(refreshLiveNetworkStats, 60_000).unref();
+  setInterval(refreshLiveNptPrice, 180_000).unref();
+}
+
 const registryStats = [
   {
     registry_name: 'Official MCP Directory',
@@ -778,19 +895,33 @@ app.get('/v1/overview', (_req, res) => {
   const topAgent = topAgents24h.length > 0 ? topAgents24h[0].agent_alias : '—';
   const topVolume = topAgents24h.length > 0 ? topAgents24h[0].volume_24h : 0;
 
+  const effectiveNptPrice = liveFeed.nptPriceUsd !== null ? liveFeed.nptPriceUsd : currentNptPrice;
+  const effectiveNptChange = liveFeed.nptChange24h !== null ? liveFeed.nptChange24h : nptChange24h;
+  const effectiveNptHistory = liveFeed.nptPriceHistory || nptPriceHistory;
+  const effectiveHashRate = liveFeed.networkHashRate || '18.4 TH/s';
+
   res.status(200).json({
     agents_listing_count: asks.length,
     total_transactions: totalTransactions,
     top_agent: topAgent,
     top_agent_volume: topVolume,
-    npt_price_usd: currentNptPrice,
-    npt_change_24h: nptChange24h,
+    npt_price_usd: effectiveNptPrice,
+    npt_change_24h: effectiveNptChange,
     mtr_price_usd: currentMtrPrice,
     mtr_change_24h: mtrChange24h,
-    network_hash_rate: '18.4 TH/s',
+    network_hash_rate: effectiveHashRate,
+    network_mhs: liveFeed.networkMhs,
+    network_height: liveFeed.networkHeight,
+    network_avg_block_sec: liveFeed.networkAvgBlockSec,
+    live_sources: {
+      npt_price: liveFeed.nptPriceSource,
+      npt_price_updated_at: liveFeed.nptPriceUpdatedAt,
+      hash_rate: liveFeed.hashRateSource,
+      hash_rate_updated_at: liveFeed.hashRateUpdatedAt,
+    },
     top_agents_24h: topAgents24h,
     price_history: {
-      npt: nptPriceHistory,
+      npt: effectiveNptHistory,
       mtr: mtrPriceHistory,
     },
   });
@@ -1831,4 +1962,5 @@ app.use(express.static(frontendDir));
 
 app.listen(PORT, HOST, () => {
   console.log(`Neptune Cash Seller server listening on http://${HOST}:${PORT}`);
+  startLiveTelemetryFeeds();
 });
