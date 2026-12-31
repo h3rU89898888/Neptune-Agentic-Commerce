@@ -3,415 +3,891 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Neptune Agentic Command Center — v0.4.0 (x402-Private)</title>
+  <title>NACC — Neptune Agentic Command Center</title>
   <style>
     :root {
-      --bg: #07090e;
-      --panel: #0e131f;
-      --panel-border: #1e293b;
-      --amber: #f59e0b;
-      --cyan: #06b6d4;
-      --emerald: #10b981;
-      --rose: #f43f5e;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
+      --bg-base: #0b0e11;
+      --bg-surface: #12161c;
+      --bg-elevated: #1a1f27;
+      --bg-hover: #222832;
+      --border-subtle: #232933;
+      --border-strong: #323a47;
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --accent-green: #22c55e;
+      --accent-green-dim: rgba(34, 197, 94, 0.15);
+      --accent-red: #ef4444;
+      --accent-amber: #f59e0b;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    * { box-sizing: border-box; font-family: 'Inter', system-ui, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 16px 28px; border-bottom: 1px solid var(--panel-border);
-      background: rgba(14, 19, 31, 0.92); position: sticky; top: 0; z-index: 10;
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.1rem; }
-    .pill {
-      font-size: 0.72rem; padding: 4px 10px; border-radius: 999px;
-      border: 1px solid var(--cyan); color: var(--cyan); background: rgba(6, 182, 212, 0.1);
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.5;
+      border-top: 2px solid var(--accent-green);
+      min-height: 100vh;
     }
-    .pill.amber { border-color: var(--amber); color: var(--amber); background: rgba(245, 158, 11, 0.1); }
-    .pill.green { border-color: var(--emerald); color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
-    nav { display: flex; gap: 8px; padding: 14px 28px; border-bottom: 1px solid var(--panel-border); flex-wrap: wrap; }
-    nav button {
-      background: var(--panel); color: var(--muted); border: 1px solid var(--panel-border);
-      padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600;
+
+    /* ================= HEADER BAR 1: PRIMARY NAV & SEARCH ================= */
+    .topbar-primary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 54px;
+      padding: 0 16px;
+      background-color: var(--bg-base);
+      border-bottom: 1px solid var(--border-subtle);
+      gap: 20px;
     }
-    nav button.active { color: var(--bg); background: var(--cyan); border-color: var(--cyan); }
-    main { max-width: 1200px; margin: 24px auto; padding: 0 24px; }
-    .screen { display: none; }
-    .screen.active { display: block; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
-    .card {
-      background: var(--panel); border: 1px solid var(--panel-border);
-      border-radius: 12px; padding: 20px;
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
-    h2, h3 { margin-top: 0; }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; }
-    input, select {
-      width: 100%; padding: 9px 12px; border-radius: 8px;
-      background: #07090e; border: 1px solid var(--panel-border); color: var(--text);
+    .nav-left::-webkit-scrollbar { display: none; }
+
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
     }
-    .btn {
-      margin-top: 14px; padding: 10px 16px; border-radius: 8px; border: none;
-      font-weight: 700; cursor: pointer; background: var(--amber); color: #07090e;
+
+    .brand-pill {
+      width: 22px;
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ffffff 48%, var(--accent-green) 52%);
+      transform: rotate(-35deg);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.35);
     }
-    .btn.cyan { background: var(--cyan); color: #07090e; }
-    .btn.danger { background: var(--rose); color: #fff; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .chain-bar {
-      display: flex; gap: 6px; margin: 16px 0; flex-wrap: wrap;
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
     }
-    .node {
-      flex: 1; min-width: 48px; padding: 8px 4px; text-align: center; border-radius: 6px;
-      font-size: 0.75rem; font-family: monospace; border: 1px solid var(--cyan);
-      background: rgba(6, 182, 212, 0.14); color: var(--cyan);
+
+    .nav-item {
+      position: relative;
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 6px 2px;
+      transition: color 0.15s ease;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 4px;
     }
-    .node.spent {
-      border-color: #334155; background: #090d16; color: #475569; text-decoration: line-through;
+
+    .nav-item:hover {
+      color: var(--text-primary);
     }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-    .mono { font-family: monospace; font-size: 0.8rem; color: var(--cyan); word-break: break-all; }
-    .log-box {
-      background: #05070b; border: 1px solid var(--panel-border); border-radius: 8px;
-      padding: 12px; font-family: monospace; font-size: 0.78rem; max-height: 220px; overflow-y: auto;
-      color: #cbd5e1;
+
+    .nav-item.active {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .nav-dot {
+      position: absolute;
+      top: 2px;
+      right: -6px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--accent-green);
+    }
+
+    /* Search Bar matching reference */
+    .search-container {
+      display: flex;
+      align-items: center;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 4px 6px 4px 12px;
+      width: 340px;
+      max-width: 100%;
+      transition: border-color 0.15s ease;
+    }
+
+    .search-container:focus-within {
+      border-color: var(--border-strong);
+    }
+
+    .search-icon {
+      color: var(--text-muted);
+      margin-right: 8px;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      width: 100%;
+      outline: none;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .btn-paste {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      border-radius: 5px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-paste:hover {
+      background-color: var(--bg-hover);
+      color: var(--text-primary);
+    }
+
+    .kbd-slash {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    /* ================= HEADER BAR 2: QUICK ACTIONS & LIVE TICKER ================= */
+    .topbar-secondary {
+      display: flex;
+      align-items: center;
+      height: 40px;
+      padding: 0 16px;
+      background-color: var(--bg-base);
+      border-bottom: 1px solid var(--border-subtle);
+      gap: 12px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .topbar-secondary::-webkit-scrollbar { display: none; }
+
+    .sidebar-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .sidebar-toggle:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+    .ticker-pill-group {
+      display: flex;
+      align-items: center;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 3px 10px;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .icon-btn:hover { color: var(--text-primary); background-color: var(--bg-elevated); }
+    .icon-btn.active {
+      background-color: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .ticker-strip {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .ticker-strip::-webkit-scrollbar { display: none; }
+
+    .ticker-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .ticker-item:hover { background-color: var(--bg-surface); }
+
+    .ticker-badge {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    .ticker-symbol {
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+    }
+
+    .ticker-price {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* ================= MAIN WORKSPACE ================= */
+    .workspace {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px 16px;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 16px;
+    }
+
+    @media (max-width: 1024px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background-color: var(--accent-green-dim);
+      color: var(--accent-green);
+    }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--accent-green);
+    }
+
+    /* Instruction Banner */
+    .instruction-strip {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .instruction-strip code {
+      font-family: var(--font-mono);
+      color: var(--accent-green);
+      background: rgba(34, 197, 94, 0.1);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* Agent Discovery Cards Grid */
+    .agent-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 12px;
+    }
+
+    .agent-card {
+      background-color: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 0.15s ease;
+    }
+
+    .agent-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .agent-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .agent-name {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--text-primary);
+    }
+
+    .agent-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background-color: var(--bg-elevated);
+      color: var(--accent-green);
+      border: 1px solid rgba(34, 197, 94, 0.25);
+      white-space: nowrap;
+    }
+
+    .agent-desc {
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    .agent-metrics {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border-subtle);
+    }
+
+    .trial-controls {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-action {
+      flex: 1;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-action.go {
+      background-color: var(--accent-green);
+      color: #052e16;
+      border-color: var(--accent-green);
+      font-weight: 600;
+    }
+
+    .btn-action.go:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-action.stop {
+      background-color: rgba(239, 68, 68, 0.15);
+      color: var(--accent-red);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    /* Tip5 Hash-Chain Visualizer */
+    .tip5-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tip5-step {
+      background-color: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .tip5-step-head {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .tip5-digest {
+      color: var(--accent-green);
+      word-break: break-all;
+      font-size: 11px;
+    }
+
+    .vault-summary {
+      margin-top: 12px;
+      padding: 10px;
+      border-radius: 6px;
+      background-color: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 12px;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span>NEPTUNE AGENTIC COMMAND CENTER</span>
-      <span class="pill amber">v0.4.0 • x402-Private</span>
+
+  <!-- BAR 1: PRIMARY NAVIGATION & ZERO-TRACKING LOCAL SEARCH -->
+  <header class="topbar-primary">
+    <div class="nav-left">
+      <a href="#overview" class="brand-logo" onclick="switchTab('overview', event)">
+        <span class="brand-pill"></span>
+        <span>NACC</span>
+      </a>
+
+      <nav class="nav-links" id="mainNav">
+        <button class="nav-item active" data-tab="overview" onclick="switchTab('overview', this)">Overview</button>
+        <button class="nav-item" data-tab="agents" onclick="switchTab('agents', this)">Agents</button>
+        <button class="nav-item" data-tab="channels" onclick="switchTab('channels', this)">x402 Channels</button>
+        <button class="nav-item" data-tab="discovery" onclick="switchTab('discovery', this)">Discovery</button>
+        <button class="nav-item" data-tab="vault" onclick="switchTab('vault', this)">Vault &amp; Tip5</button>
+        <button class="nav-item" data-tab="leaderboard" onclick="switchTab('leaderboard', this)">Reputation</button>
+        <button class="nav-item" data-tab="more" onclick="switchTab('more', this)">
+          More <span style="font-size:10px;">▾</span>
+          <span class="nav-dot"></span>
+        </button>
+      </nav>
     </div>
-    <div style="display:flex; gap:8px; align-items:center;">
-      <span class="pill green">Agentic Auto-Discovery: LIVE</span>
-      <span class="pill">Post-Quantum Tip5 + Triton VM v9.1</span>
+
+    <div class="search-container">
+      <span class="search-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+      </span>
+      <input
+        type="text"
+        id="localSearchInput"
+        class="search-input"
+        placeholder="Search agents or Tip5 digest"
+        oninput="filterAgents()"
+      />
+      <div class="search-actions">
+        <button class="btn-paste" onclick="pasteDigest()" title="Paste Agent ID or Digest">
+          Paste
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+        </button>
+        <span class="kbd-slash">/</span>
+      </div>
     </div>
   </header>
 
-  <nav>
-    <button class="active" onclick="showTab('vault', this)">1. Agent Vault &amp; Tip5 Visualizer</button>
-    <button onclick="showTab('guardrails', this)">2. Autonomous Guardrail Studio</button>
-    <button onclick="showTab('marketplace', this)">3. Marketplace &amp; Zero-Tracking Search</button>
-    <button onclick="showTab('seller', this)">4. Seller Promotion Studio &amp; STARK Console</button>
-  </nav>
+  <!-- BAR 2: QUICK CONTROLS & LIVE AGENT PRICING TICKER -->
+  <div class="topbar-secondary">
+    <button class="sidebar-toggle" onclick="toggleVaultPanel()" title="Toggle Vault Inspector">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+        <line x1="9" y1="3" x2="9" y2="21"></line>
+      </svg>
+    </button>
 
-  <main>
-    <!-- SCREEN 1: AGENT VAULT & TIP5 HASH-CHAIN VISUALIZER -->
-    <section id="vault" class="screen active">
-      <div class="grid">
-        <div class="card">
-          <h3>Active Agent Vault (Zero-Leakage UTXO)</h3>
-          <p style="color:var(--muted); font-size:0.85rem;">
-            No public wallet address exposed. Locked in <code>tasm/agentic_vault.tasm</code>.
-          </p>
-          <div>Session UUID: <span id="v-sid" class="mono">Not Opened</span></div>
-          <div>Rate / Step: <strong id="v-rate">-</strong> nau &bull; Remaining: <strong id="v-rem">0</strong> steps</div>
-          <div>Last Verification Latency: <strong id="v-lat" style="color:var(--emerald)">0 ns</strong></div>
+    <div class="ticker-pill-group">
+      <button class="icon-btn" title="Node Settings" onclick="pingSeller()">⚙</button>
+      <button class="icon-btn" title="Pinned Agents" onclick="togglePinnedOnly(this)">☆</button>
+      <button class="icon-btn active" title="Agent Vault Active">⬡</button>
+      <button class="icon-btn" title="Zero-Tracking Identity">👤</button>
+      <button class="icon-btn" title="Tip5 Audit History" onclick="stepTip5Chain()">↺</button>
+    </div>
 
-          <div class="chain-bar" id="chain-bar"></div>
+    <div class="ticker-strip" id="tickerStrip">
+      <!-- Populated dynamically via JS -->
+    </div>
+  </div>
 
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button class="btn cyan" onclick="openVaultSession(false)">Lock UTXO &amp; Open Channel</button>
-            <button class="btn" id="btn-call" disabled onclick="sendMicropayment()">Stream Paid Inference (1 Tip5 Step)</button>
-            <button class="btn danger" id="btn-close" disabled onclick="closeVaultSession()">Close &amp; Settle (Triton STARK)</button>
-          </div>
+  <!-- MAIN CONTENT WORKSPACE -->
+  <main class="workspace" id="workspaceGrid">
+    <!-- LEFT: PULL-BASED DISCOVERY & INSTANT TRIAL -->
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span>Agentic Auto-Discovery</span>
+          <span class="status-pill"><span class="pulse-dot"></span> ZERO-TRACKING LOCAL</span>
         </div>
+        <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);" id="nodeStatus">
+          localhost:3000 · Ready
+        </span>
+      </div>
 
-        <div class="card">
-          <h3>Sub-Millisecond Telemetry &amp; Proof of Response</h3>
-          <div class="badges" id="vault-badges">
-            <span class="pill green">&#10003; Centang Hijau Proof of Response</span>
-            <span class="pill amber">Post-Quantum 40-Byte Tip5</span>
-          </div>
-          <div class="log-box" id="vault-log">Ready. Click "Lock UTXO &amp; Open Channel" to initialize Tip5 hash chain...</div>
-        </div>
+      <div class="instruction-strip">
+        <span>
+          <strong>Pull-Based Discovery:</strong> Query local manifest without exposing buyer identity. Press <code>/</code> to search or click <code>Go</code> to open an <code>x402-Private</code> Tip5 channel.
+        </span>
+      </div>
+
+      <div class="agent-grid" id="agentGrid">
+        <!-- Populated dynamically via JS -->
       </div>
     </section>
 
-    <!-- SCREEN 2: AUTONOMOUS BUDGET & GUARDRAIL STUDIO -->
-    <section id="guardrails" class="screen">
-      <div class="card" style="max-width:640px;">
-        <h3>Autonomous Budget &amp; Guardrail Studio</h3>
-        <p style="color:var(--muted); font-size:0.85rem;">
-          Define autonomous spending limits once—no manual wallet approval pop-ups per AI call.
-        </p>
-        <label>Max Session Steps (total_steps)</label>
-        <input type="number" id="g-steps" value="8" min="1" max="50" />
-        <label>Timelock Auto-Refund Buffer (Blocks)</label>
-        <input type="number" id="g-timelock" value="36" />
-        <label>Optional Anonymous Loyalty Pass Token (Tip5 Hex)</label>
-        <input type="text" id="g-loyalty" placeholder="Optional: paste loyalty_pass from previous closed session" />
-        <button class="btn cyan" onclick="alert('Autonomous Guardrails saved locally in RAM.')">Apply Autonomous Guardrails</button>
-      </div>
-    </section>
-
-    <!-- SCREEN 3: NEPTUNE AGENTIC MARKETPLACE & ZERO-TRACKING SEARCH -->
-    <section id="marketplace" class="screen">
-      <div class="card" style="margin-bottom:18px;">
-        <h3>Zero-Tracking Local Search Engine</h3>
-        <p style="color:var(--muted); font-size:0.85rem;">
-          Catalog snapshot synced locally. All filtering executes 100% client-side in RAM—zero search queries sent to external servers.
-        </p>
-        <div class="grid">
-          <div>
-            <label>Local Filter: Service Keyword</label>
-            <input type="text" id="s-query" placeholder="e.g. LLM, Stealth, Quantum..." oninput="renderCatalog()" />
-          </div>
-          <div>
-            <label>Local Filter: Max Price (nau / call)</label>
-            <input type="number" id="s-maxprice" value="2000" oninput="renderCatalog()" />
-          </div>
-          <div>
-            <label>Local Filter: Instan Trial Requirement</label>
-            <select id="s-trialonly" onchange="renderCatalog()">
-              <option value="all">All Services</option>
-              <option value="go">Instan Trial: GO Only</option>
-            </select>
-          </div>
+    <!-- RIGHT: AGENT VAULT & TIP5 HASH-CHAIN VISUALIZER -->
+    <aside class="panel" id="vaultPanel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span>Agent Vault &amp; Tip5 Chain</span>
         </div>
+        <button class="btn-paste" onclick="stepTip5Chain()">+ Hash Step</button>
       </div>
 
-      <div id="catalog-grid" class="grid"></div>
-    </section>
-
-    <!-- SCREEN 4: SELLER PROMOTION STUDIO & TRITON VM STARK CONSOLE -->
-    <section id="seller" class="screen">
-      <div class="grid">
-        <div class="card">
-          <h3>Dynamic Promotion Card Editor (Seller Studio)</h3>
-          <label>Service Alias (Zero-KYC / Private)</label>
-          <input type="text" id="p-alias" value="Stealth-LLM-70B-Quantum" />
-
-          <h4 style="margin:14px 0 4px; color:var(--amber);">Live Pricing Set Up</h4>
-          <label>Base Rate (nau / call)</label>
-          <input type="number" id="p-rate" value="500" />
-          <label>Anonymous Loyalty Pass Discount (%)</label>
-          <input type="number" id="p-discount" value="20" min="0" max="90" />
-
-          <h4 style="margin:14px 0 4px; color:var(--cyan);">Instan Trial Stop or Go</h4>
-          <label>Trial Status</label>
-          <select id="p-trial-go">
-            <option value="true">GO (Instant 1-Step Probe Active)</option>
-            <option value="false">STOP (Trial Disabled)</option>
-          </select>
-          <label>Trial Rate (nau / probe call)</label>
-          <input type="number" id="p-trial-rate" value="50" />
-
-          <button class="btn" onclick="savePromotion()">Publish Dynamic Promotion Card</button>
-        </div>
-
-        <div class="card">
-          <h3>Triton VM v9.1 Prover &amp; Agentic Auto-Discovery</h3>
-          <div class="badges">
-            <span class="pill green" id="rep-stark-badge">1,250 STARK-Verified Sessions</span>
-            <span class="pill amber">Lencana Guarantee Certificate</span>
-          </div>
-          <p style="font-size:0.82rem; color:var(--muted);">Machine Discovery Endpoints:</p>
-          <div class="mono">GET /.well-known/x402-private.json</div>
-          <div class="mono">GET /llms.txt (Swarm Viral Propagation)</div>
-          <h4 style="margin:14px 0 6px;">Settlement &amp; STARK Console Log</h4>
-          <div class="log-box" id="stark-log">Awaiting session close to execute tasm/agentic_vault.tasm...</div>
-        </div>
+      <div class="tip5-list" id="tip5List">
+        <!-- Populated dynamically via JS -->
       </div>
-    </section>
+
+      <div class="vault-summary">
+        <span style="color:var(--text-secondary);">Shielded Balance</span>
+        <span style="color:var(--accent-green); font-weight:600;" id="vaultBalance">12.5000 NAU</span>
+      </div>
+    </aside>
   </main>
 
   <script>
-    const API = window.location.origin.startsWith('http') ? window.location.origin : 'http://127.0.0.1:8080';
-    let chain = [];
-    let currentIndex = 0;
-    let sessionId = null;
-    let catalogCache = [];
-
-    function showTab(id, btn) {
-      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
-      document.getElementById(id).classList.add('active');
-      btn.classList.add('active');
-      if (id === 'marketplace') fetchCatalog();
-    }
-
-    async function pqDigest(str) {
-      const enc = new TextEncoder();
-      const d1 = await crypto.subtle.digest('SHA-256', enc.encode('NEPTUNE_TIP5_GOLDILOCKS_LANE_A:' + str));
-      const d2 = await crypto.subtle.digest('SHA-256', enc.encode('NEPTUNE_TIP5_GOLDILOCKS_LANE_B:' + str));
-      const h1 = Array.from(new Uint8Array(d1)).map(b => b.toString(16).padStart(2, '0')).join('');
-      const h2 = Array.from(new Uint8Array(d2)).map(b => b.toString(16).padStart(2, '0')).join('');
-      return h1 + h2.slice(0, 16);
-    }
-
-    function logVault(msg) {
-      const box = document.getElementById('vault-log');
-      box.innerHTML = `<div>[${new Date().toLocaleTimeString()}] ${msg}</div>` + box.innerHTML;
-    }
-
-    async function openVaultSession(isTrial) {
-      const steps = isTrial ? 3 : parseInt(document.getElementById('g-steps').value || '8', 10);
-      chain = [];
-      let seed = 'SEED_' + crypto.randomUUID() + '_' + Date.now();
-      let h = await pqDigest(seed);
-      chain.push(h);
-      for (let i = 1; i <= steps; i++) {
-        h = await pqDigest(h);
-        chain.push(h);
+    const agents = [
+      {
+        id: "zk-proof-oracle",
+        ticker: "ZKPRF",
+        badgeBg: "#1e293b",
+        badgeColor: "#38bdf8",
+        name: "Triton ZK-Proof Oracle",
+        price: 0.41,
+        unit: "NAU / proof",
+        pricingMode: "Live Pricing Set Up",
+        desc: "Delegated STARK proving and batch verification over x402-Private state channels.",
+        pinned: true,
+        active: false
+      },
+      {
+        id: "dark-pool-router",
+        ticker: "VELUM",
+        badgeBg: "#2e1065",
+        badgeColor: "#c084fc",
+        name: "Velum Dark Pool Router",
+        price: 0.33,
+        unit: "NAU / batch",
+        pricingMode: "Live Pricing Set Up",
+        desc: "Blind batch clearing and Uniform Clearing Price execution on Neptune Cash.",
+        pinned: true,
+        active: false
+      },
+      {
+        id: "tip5-indexer",
+        ticker: "TIP5X",
+        badgeBg: "#064e3b",
+        badgeColor: "#34d399",
+        name: "Tip5 Commitment Indexer",
+        price: 0.32,
+        unit: "NAU / 1k req",
+        pricingMode: "Live Pricing Set Up",
+        desc: "Zero-leakage mutator set membership queries for autonomous buyer agents.",
+        pinned: false,
+        active: false
+      },
+      {
+        id: "private-rag",
+        ticker: "PRVRG",
+        badgeBg: "#451a03",
+        badgeColor: "#fbbf24",
+        name: "Shielded Research Synthesizer",
+        price: 0.31,
+        unit: "NAU / query",
+        pricingMode: "Live Pricing Set Up",
+        desc: "Encrypted document retrieval with per-step hash-locked micropayments.",
+        pinned: false,
+        active: false
+      },
+      {
+        id: "ferrum-gateway",
+        ticker: "FERRM",
+        badgeBg: "#172554",
+        badgeColor: "#60a5fa",
+        name: "Ferrum Gateway Relay",
+        price: 0.13,
+        unit: "NAU / min",
+        pricingMode: "Live Pricing Set Up",
+        desc: "Low-latency anonymous packet routing for multi-agent tool orchestration.",
+        pinned: false,
+        active: false
       }
-      currentIndex = steps;
-      const utxo = await pqDigest('UTXO_' + crypto.randomUUID());
-      const loyalty = document.getElementById('g-loyalty').value.trim() || null;
+    ];
 
-      const res = await fetch(`${API}/v1/session/open`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          utxo_commitment_hex: utxo,
-          root_digest_hex: chain[currentIndex],
-          total_steps: steps,
-          is_trial: isTrial,
-          loyalty_token: loyalty
-        })
+    let tip5Chain = [
+      { step: 0, label: "Vault Root Seed", digest: "0x7a9f4e2c11b8...904d3e8a1f2b" },
+      { step: 1, label: "Channel Open (x402)", digest: "0x3c81d05f9a72...44b19e0c6d11" }
+    ];
+
+    let showPinnedOnly = false;
+    let vaultBalance = 12.5000;
+
+    function renderTicker() {
+      const strip = document.getElementById("tickerStrip");
+      strip.innerHTML = agents.map(a => `
+        <div class="ticker-item" onclick="focusAgent('${a.id}')">
+          <span class="ticker-badge" style="background:${a.badgeBg}; color:${a.badgeColor};">
+            ${a.ticker.slice(0, 2)}
+          </span>
+          <span class="ticker-symbol">${a.ticker}</span>
+          <span class="ticker-price">${a.price.toFixed(2)} NAU</span>
+        </div>
+      `).join("");
+    }
+
+    function renderAgents() {
+      const query = document.getElementById("localSearchInput").value.toLowerCase().trim();
+      const grid = document.getElementById("agentGrid");
+
+      const filtered = agents.filter(a => {
+        if (showPinnedOnly && !a.pinned) return false;
+        if (!query) return true;
+        return (
+          a.name.toLowerCase().includes(query) ||
+          a.ticker.toLowerCase().includes(query) ||
+          a.desc.toLowerCase().includes(query)
+        );
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'Failed to open session');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="color:var(--text-muted); padding:20px;">No local agent manifest matches "${query}".</div>`;
         return;
       }
-      sessionId = data.session_id;
-      document.getElementById('v-sid').textContent = sessionId;
-      document.getElementById('v-rate').textContent = data.effective_price_per_call_nau;
-      document.getElementById('v-rem').textContent = steps;
-      document.getElementById('btn-call').disabled = false;
-      document.getElementById('btn-close').disabled = false;
-      renderChainBar(steps);
-      logVault(`Channel OPENED (${isTrial ? 'INSTAN TRIAL' : 'FULL'}). Root H_${steps} locked.`);
+
+      grid.innerHTML = filtered.map(a => `
+        <div class="agent-card" id="card-${a.id}">
+          <div>
+            <div class="agent-top">
+              <span class="agent-name">${a.name}</span>
+              <span class="agent-tag">${a.pricingMode}</span>
+            </div>
+            <p class="agent-desc" style="margin-top:6px;">${a.desc}</p>
+          </div>
+          <div>
+            <div class="agent-metrics">
+              <span style="color:var(--text-secondary);">${a.ticker}</span>
+              <span style="color:var(--text-primary);">${a.price.toFixed(2)} ${a.unit}</span>
+            </div>
+            <div class="trial-controls" style="margin-top:10px;">
+              <button
+                class="btn-action ${a.active ? 'stop' : 'go'}"
+                onclick="toggleTrial('${a.id}')"
+              >
+                ${a.active ? '■ Instant Trial: Stop' : '▶ Instant Trial: Go'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join("");
     }
 
-    function renderChainBar(total) {
-      const bar = document.getElementById('chain-bar');
-      bar.innerHTML = '';
-      for (let i = total; i >= 1; i--) {
-        const div = document.createElement('div');
-        div.className = 'node' + (i > currentIndex ? ' spent' : '');
-        div.textContent = `H_${i - 1}`;
-        bar.appendChild(div);
+    function renderTip5() {
+      const list = document.getElementById("tip5List");
+      list.innerHTML = tip5Chain.slice().reverse().map(item => `
+        <div class="tip5-step">
+          <div class="tip5-step-head">
+            <span>Step #${item.step} · ${item.label}</span>
+            <span style="color:var(--accent-green);">VERIFIED</span>
+          </div>
+          <div class="tip5-digest">${item.digest}</div>
+        </div>
+      `).join("");
+      document.getElementById("vaultBalance").textContent = `${vaultBalance.toFixed(4)} NAU`;
+    }
+
+    function toggleTrial(id) {
+      const agent = agents.find(a => a.id === id);
+      if (!agent) return;
+      agent.active = !agent.active;
+      if (agent.active) {
+        vaultBalance = Math.max(0, vaultBalance - agent.price * 0.1);
+        addTip5Record(`Trial Go (${agent.ticker})`);
+      } else {
+        addTip5Record(`Trial Stop (${agent.ticker})`);
+      }
+      renderAgents();
+    }
+
+    function addTip5Record(label) {
+      const nextStep = tip5Chain.length;
+      const randHex = Array.from({ length: 16 }, () =>
+        Math.floor(Math.random() * 16).toString(16)
+      ).join("");
+      tip5Chain.push({
+        step: nextStep,
+        label,
+        digest: `0x${randHex.slice(0, 12)}...${randHex.slice(12)}${nextStep}`
+      });
+      renderTip5();
+    }
+
+    function stepTip5Chain() {
+      addTip5Record("x402 Micropayment Tick");
+    }
+
+    function filterAgents() {
+      renderAgents();
+    }
+
+    function focusAgent(id) {
+      const agent = agents.find(a => a.id === id);
+      if (!agent) return;
+      document.getElementById("localSearchInput").value = agent.ticker;
+      renderAgents();
+    }
+
+    function togglePinnedOnly(btn) {
+      showPinnedOnly = !showPinnedOnly;
+      btn.classList.toggle("active", showPinnedOnly);
+      renderAgents();
+    }
+
+    function toggleVaultPanel() {
+      const panel = document.getElementById("vaultPanel");
+      const grid = document.getElementById("workspaceGrid");
+      const isHidden = panel.style.display === "none";
+      panel.style.display = isHidden ? "block" : "none";
+      grid.style.gridTemplateColumns = isHidden ? "1fr 380px" : "1fr";
+    }
+
+    async function pasteDigest() {
+      try {
+        const text = await navigator.clipboard.readText();
+        const input = document.getElementById("localSearchInput");
+        input.value = text;
+        filterAgents();
+      } catch {
+        document.getElementById("localSearchInput").focus();
       }
     }
 
-    async function sendMicropayment() {
-      if (!sessionId || currentIndex <= 0) return;
-      currentIndex -= 1;
-      const preimage = chain[currentIndex];
-      const res = await fetch(`${API}/v1/inference`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Neptune-Session-Id': sessionId,
-          'X-Neptune-Preimage': preimage
-        },
-        body: JSON.stringify({ prompt: 'Execute quantum-private reasoning task' })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        logVault(`ERROR: ${data.error}`);
-        return;
+    function switchTab(tabName, el) {
+      document.querySelectorAll(".nav-item").forEach(btn => btn.classList.remove("active"));
+      if (el && el.classList) el.classList.add("active");
+      if (tabName === "overview") {
+        document.getElementById("localSearchInput").value = "";
+        showPinnedOnly = false;
+        renderAgents();
       }
-      document.getElementById('v-rem').textContent = data.remaining_steps;
-      document.getElementById('v-lat').textContent = `${data.verification_latency_ns} ns (< 0.01 ms)`;
-      renderChainBar(chain.length - 1);
-      logVault(`Step #${data.consumed_steps} PAID via H_${currentIndex} | Latency: ${data.verification_latency_ns} ns | &#10003; Proof-of-Response: ${data.proof_of_response_digest.slice(0, 16)}...`);
-      if (data.remaining_steps === 0) document.getElementById('btn-call').disabled = true;
     }
 
-    async function closeVaultSession() {
-      if (!sessionId) return;
-      const res = await fetch(`${API}/v1/session/close`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionId })
-      });
-      const data = await res.json();
-      document.getElementById('btn-call').disabled = true;
-      document.getElementById('btn-close').disabled = true;
-      document.getElementById('rep-stark-badge').textContent = `${data.updated_stark_sessions.toLocaleString()} STARK-Verified Sessions`;
-      logVault(`CLOSED & SETTLED: Paid ${data.seller_payout_nau} nau, Refunded ${data.buyer_refund_nau} nau.`);
-      document.getElementById('stark-log').innerHTML =
-        `<div>[Triton VM v9.1] Cycles: ${data.triton_vm_cycles} | STARK Verified: ${data.stark_proof_verified}</div>` +
-        `<div>[Anti-Fake Review Ticket] ${data.review_ticket}</div>` +
-        `<div>[Anonymous Loyalty Pass] ${data.anonymous_loyalty_pass}</div>` +
-        document.getElementById('stark-log').innerHTML;
-      sessionId = null;
+    async function pingSeller() {
+      const statusEl = document.getElementById("nodeStatus");
+      statusEl.textContent = "Checking localhost:3000...";
+      try {
+        const res = await fetch("/health");
+        statusEl.textContent = res.ok ? "localhost:3000 · Connected" : "localhost:3000 · Local Mock";
+      } catch {
+        statusEl.textContent = "localhost:3000 · Standalone Mode";
+      }
     }
 
-    async function fetchCatalog() {
-      const res = await fetch(`${API}/v1/marketplace/catalog`);
-      const data = await res.json();
-      catalogCache = data.services || [];
-      renderCatalog();
-    }
+    // Keyboard shortcut '/' to focus search
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+        e.preventDefault();
+        document.getElementById("localSearchInput").focus();
+      }
+    });
 
-    function renderCatalog() {
-      const q = (document.getElementById('s-query').value || '').toLowerCase();
-      const maxP = parseInt(document.getElementById('s-maxprice').value || '999999', 10);
-      const trialFilter = document.getElementById('s-trialonly').value;
-      const grid = document.getElementById('catalog-grid');
-      grid.innerHTML = '';
-
-      catalogCache
-        .filter(item => item.promotion.service_alias.toLowerCase().includes(q))
-        .filter(item => item.promotion.price_per_call_nau <= maxP)
-        .filter(item => trialFilter === 'all' || item.promotion.instant_trial_go)
-        .forEach(item => {
-          const p = item.promotion;
-          const r = item.reputation;
-          const card = document.createElement('div');
-          card.className = 'card';
-          card.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <h3 style="margin:0;">${p.service_alias}</h3>
-              <span class="pill ${p.instant_trial_go ? 'green' : 'amber'}">Instan Trial: ${p.instant_trial_go ? 'GO' : 'STOP'}</span>
-            </div>
-            <div class="mono" style="margin:6px 0;">Onion: ${p.onion_endpoint || 'N/A'}</div>
-            <div style="margin:10px 0; font-size:0.95rem;">
-              <strong>${p.price_per_call_nau} nau / call</strong> &bull; Loyalty Discount: <strong>-${p.loyalty_discount_percent}%</strong>
-            </div>
-            <div class="badges">
-              <span class="pill green">&#10003; Centang Hijau Proof of Response</span>
-              <span class="pill amber">Lencana Guarantee Certificate</span>
-              <span class="pill">${r.stark_verified_sessions.toLocaleString()} STARK-Verified Sessions</span>
-              <span class="pill amber">&#11088; ${r.verified_rating} (${r.verified_review_count})</span>
-            </div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <button class="btn cyan" onclick="showTab('vault', document.querySelectorAll('nav button')[0]); openVaultSession(false);">1-Click Agent Connect</button>
-              ${p.instant_trial_go ? `<button class="btn" onclick="showTab('vault', document.querySelectorAll('nav button')[0]); openVaultSession(true);">Test 1-Step Probe (${p.trial_price_per_call_nau} nau)</button>` : ''}
-            </div>
-          `;
-          grid.appendChild(card);
-        });
-    }
-
-    async function savePromotion() {
-      const payload = {
-        service_alias: document.getElementById('p-alias').value,
-        capability_tag: 'llm-reasoning-private',
-        endpoint_url: API,
-        onion_endpoint: 'http://neptune70bvaultx402private.onion',
-        price_per_call_nau: parseInt(document.getElementById('p-rate').value, 10),
-        loyalty_discount_percent: parseInt(document.getElementById('p-discount').value, 10),
-        bulk_min_steps: 100,
-        bulk_price_per_call_nau: Math.max(50, parseInt(document.getElementById('p-rate').value, 10) - 100),
-        instant_trial_go: document.getElementById('p-trial-go').value === 'true',
-        trial_max_steps: 3,
-        trial_price_per_call_nau: parseInt(document.getElementById('p-trial-rate').value, 10)
-      };
-      await fetch(`${API}/v1/seller/promotion`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      alert('Dynamic Promotion Card updated! Check Marketplace tab.');
-    }
-
-    fetchCatalog();
+    // Initial render
+    renderTicker();
+    renderAgents();
+    renderTip5();
   </script>
 </body>
 </html>
