@@ -1,0 +1,17 @@
+{
+  "name": "neptune-agentic-commerce",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Neptune Agentic Commerce (x402-Private) command center and micropayment channel server migrated to Node.js.",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
