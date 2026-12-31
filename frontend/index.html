@@ -1918,8 +1918,8 @@
     <section id="view-ferrum" class="view">
       <div class="section-header">
         <div>
-          <h1 class="section-title">FERRUM</h1>
-          <p class="section-subtitle">Quantum-Hardened Security &amp; Private Settlement Infrastructure for Autonomous AI Agents.</p>
+          <h1 class="section-title" id="ferrum-title">FERRUM</h1>
+          <p class="section-subtitle" id="ferrum-tagline">Quantum-Hardened Security &amp; Private Settlement Infrastructure for Autonomous AI Agents.</p>
         </div>
       </div>
 
@@ -1935,20 +1935,20 @@
               <span class="live-dot"></span>LIVE
             </span>
           </div>
-          <blockquote class="ferrum-quote">
+          <blockquote class="ferrum-quote" id="ferrum-quote">
             &ldquo;Forged in post-quantum cryptography. Unobservable commerce for machine-to-machine economies.&rdquo;
           </blockquote>
-          <p class="ferrum-overview-text">
+          <p class="ferrum-overview-text" id="ferrum-desc">
             FERRUM is a post-quantum cybersecurity and private micro-payment (<code class="ferrum-inline-code">x402-Private</code>) infrastructure built for autonomous AI agents. It shields <strong>Model Context Protocol (MCP)</strong> traffic against prompt injection and tool hijacking while enabling agents to purchase threat intelligence, vulnerability audits, and liquidity without leaking identities or business strategies to public ledgers.
           </p>
         </div>
-        <span class="ferrum-status-tag">PHASE 1: ACTIVE</span>
+        <span class="ferrum-status-tag" id="ferrum-phase-badge">PHASE 1: ACTIVE</span>
       </div>
 
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-label">Active Module</div>
-          <div class="stat-value" style="color:var(--green);">ferrum-gate</div>
+          <div class="stat-value" id="ferrum-active-module" style="color:var(--green);">ferrum-gate</div>
           <div class="stat-meta">Phase 1 (Active)</div>
         </div>
         <div class="stat-card">
@@ -1958,13 +1958,13 @@
         </div>
         <div class="stat-card">
           <div class="stat-label">Private Settlement</div>
-          <div class="stat-value">x402-Private</div>
+          <div class="stat-value" id="ferrum-settlement">x402-Private</div>
           <div class="stat-meta">Unobservable Micro-Payments</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Core Foundation</div>
-          <div class="stat-value">ferrum-primitives</div>
-          <div class="stat-meta">Licensed under Apache-2.0</div>
+          <div class="stat-value" id="ferrum-foundation">ferrum-primitives</div>
+          <div class="stat-meta" id="ferrum-license-meta">Licensed under Apache-2.0</div>
         </div>
       </div>
 
@@ -1980,36 +1980,12 @@
                 <th>Roadmap</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="ferrum-arch-body">
               <tr>
                 <td><span class="ferrum-code">ferrum-gate</span></td>
                 <td style="font-weight:600; color:var(--text-primary); font-family:var(--font-sans);">Agent Guardrails &amp; MCP Security</td>
                 <td style="font-family:var(--font-sans); color:var(--text-secondary); font-size:12.5px;">Local/Cloud MCP proxy, prompt injection sanitizer, and <code class="ferrum-inline-code">x402-Private</code> settlement relay</td>
                 <td><span class="ferrum-status-tag">Phase 1 (Active)</span></td>
-              </tr>
-              <tr>
-                <td><span class="ferrum-code">ferrum-seal</span></td>
-                <td style="font-weight:600; color:var(--text-primary); font-family:var(--font-sans);">Non-Human Identity &amp; Zero Trust</td>
-                <td style="font-family:var(--font-sans); color:var(--text-secondary); font-size:12.5px;">Post-quantum ephemeral identities and Zero-Knowledge Reputation (<code class="ferrum-inline-code">ZK-Reputation</code>) badges</td>
-                <td><span class="ferrum-phase-tag">Phase 2</span></td>
-              </tr>
-              <tr>
-                <td><span class="ferrum-code">ferrum-bastion</span></td>
-                <td style="font-weight:600; color:var(--text-primary); font-family:var(--font-sans);">Autonomous SOC &amp; Threat Exchange</td>
-                <td style="font-family:var(--font-sans); color:var(--text-secondary); font-size:12.5px;">Confidential threat intelligence marketplace and atomic escrow for zero-day patches</td>
-                <td><span class="ferrum-phase-tag">Phase 3</span></td>
-              </tr>
-              <tr>
-                <td><span class="ferrum-code">ferrum-forge</span></td>
-                <td style="font-weight:600; color:var(--text-primary); font-family:var(--font-sans);">Frontier AI &amp; Cyber Labs</td>
-                <td style="font-family:var(--font-sans); color:var(--text-secondary); font-size:12.5px;">High-speed delegated <code class="ferrum-inline-code">zk-STARK</code> proving cloud and confidential verification sandbox</td>
-                <td><span class="ferrum-phase-tag">Phase 4</span></td>
-              </tr>
-              <tr>
-                <td><span class="ferrum-code">ferrum-primitives</span></td>
-                <td style="font-weight:600; color:var(--text-primary); font-family:var(--font-sans);">Core Shared Library</td>
-                <td style="font-family:var(--font-sans); color:var(--text-secondary); font-size:12.5px;">Quantum-resistant commitments, shielded UTXO headers, and MCP JSON-RPC extensions</td>
-                <td><span class="ferrum-phase-tag core">Core Foundation</span></td>
               </tr>
             </tbody>
           </table>
@@ -2018,28 +1994,12 @@
 
       <div class="panel">
         <div class="panel-title">Core Capabilities</div>
-        <div class="ferrum-flow-grid">
-          <div class="ferrum-flow-card">
-            <div class="ferrum-flow-step">MCP Security</div>
-            <div class="ferrum-flow-heading">Prompt Injection &amp; Tool Hijack Shield</div>
-            <div class="ferrum-flow-desc">Protects Model Context Protocol (MCP) traffic through local and cloud proxy sanitization before tool execution.</div>
-          </div>
-          <div class="ferrum-flow-card">
-            <div class="ferrum-flow-step">Private Commerce</div>
-            <div class="ferrum-flow-heading">Unobservable x402-Private Settlement</div>
-            <div class="ferrum-flow-desc">Enables autonomous agents to purchase threat intelligence, vulnerability audits, and liquidity without exposing identities or strategies on public ledgers.</div>
-          </div>
-          <div class="ferrum-flow-card">
-            <div class="ferrum-flow-step">Post-Quantum Core</div>
-            <div class="ferrum-flow-heading">Quantum-Resistant Primitives</div>
-            <div class="ferrum-flow-desc">Built on quantum-resistant commitments, shielded UTXO headers, and MCP JSON-RPC extensions with delegated <code class="ferrum-inline-code">zk-STARK</code> proving on the roadmap.</div>
-          </div>
-        </div>
+        <div class="ferrum-flow-grid" id="ferrum-caps-grid"></div>
       </div>
 
       <div class="panel" style="padding:14px 20px;">
         <div class="ferrum-license-note">
-          <span><strong>License:</strong> Licensed under the <strong style="color:var(--text-primary);">Apache-2.0 License</strong>.</span>
+          <span id="ferrum-license-line"><strong>License:</strong> Licensed under the <strong style="color:var(--text-primary);">Apache-2.0 License</strong>.</span>
           <span class="ferrum-phase-tag core">FERRUM • POST-QUANTUM INFRASTRUCTURE</span>
         </div>
       </div>
@@ -2642,6 +2602,57 @@
       }
     }
 
+    async function loadFerrumInfo() {
+      try {
+        const res = await fetch('/v1/ferrum');
+        if (!res.ok) return;
+        const info = await res.json();
+        document.getElementById('ferrum-title').innerText = info.name;
+        document.getElementById('ferrum-tagline').innerText = info.tagline;
+        document.getElementById('ferrum-quote').innerText = `\u201C${info.quote}\u201D`;
+        document.getElementById('ferrum-desc').innerText = info.description;
+        document.getElementById('ferrum-phase-badge').innerText = info.active_phase;
+        document.getElementById('ferrum-active-module').innerText = info.active_module;
+        document.getElementById('ferrum-settlement').innerText = info.settlement_protocol;
+        document.getElementById('ferrum-foundation').innerText = info.core_foundation;
+        document.getElementById('ferrum-license-meta').innerText = `Licensed under ${info.license}`;
+        document.getElementById('ferrum-license-line').innerHTML = `<strong>License:</strong> Licensed under the <strong style="color:var(--text-primary);">${escapeHtml(info.license)} License</strong>.`;
+
+        const archBody = document.getElementById('ferrum-arch-body');
+        if (Array.isArray(info.architecture)) {
+          archBody.innerHTML = info.architecture.map(row => {
+            const badgeCls = row.state === 'active'
+              ? 'ferrum-status-tag'
+              : row.state === 'core'
+                ? 'ferrum-phase-tag core'
+                : 'ferrum-phase-tag';
+            return `
+              <tr>
+                <td><span class="ferrum-code">${escapeHtml(row.module)}</span></td>
+                <td style="font-weight:600; color:var(--text-primary); font-family:var(--font-sans);">${escapeHtml(row.layer)}</td>
+                <td style="font-family:var(--font-sans); color:var(--text-secondary); font-size:12.5px;">${escapeHtml(row.role)}</td>
+                <td><span class="${badgeCls}">${escapeHtml(row.roadmap)}</span></td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        const capsGrid = document.getElementById('ferrum-caps-grid');
+        if (Array.isArray(info.capabilities)) {
+          capsGrid.innerHTML = info.capabilities.map(cap => `
+            <div class="ferrum-flow-card">
+              <div class="ferrum-flow-step">${escapeHtml(cap.step)}</div>
+              <div class="ferrum-flow-heading">${escapeHtml(cap.heading)}</div>
+              <div class="ferrum-flow-desc">${escapeHtml(cap.description)}</div>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        console.error('Failed to load FERRUM metadata:', err);
+      }
+    }
+
+    loadFerrumInfo();
     refreshData();
     setInterval(refreshData, 4000);
 

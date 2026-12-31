@@ -751,7 +751,7 @@ const app = express();
 // Permissive CORS matching tower_http::cors::CorsLayer::permissive()
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
@@ -885,8 +885,10 @@ app.post('/v1/order/bid', (req, res) => {
   if (!Number.isFinite(buyPrice) || buyPrice <= 0) {
     return res.status(400).json({ error: 'buy_price must be a positive finite number' });
   }
-  if (!Number.isInteger(quantity) || quantity <= 0) {
-    return res.status(400).json({ error: 'quantity must be a positive integer' });
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+    return res
+      .status(400)
+      .json({ error: 'quantity must be an integer percentage between 1 and 100' });
   }
 
   const bidId = `BID-${bidSeq++}`;
@@ -949,6 +951,80 @@ app.get('/v1/badges', (_req, res) => {
   res.status(200).json(BADGE_DEFINITIONS);
 });
 
+// 4a-ter. GET /v1/ferrum — FERRUM cybersecurity & ecosystem architecture metadata
+const FERRUM_INFO = {
+  name: 'FERRUM',
+  status: 'INSTALLED',
+  live: true,
+  active_phase: 'PHASE 1: ACTIVE',
+  tagline: 'Quantum-Hardened Security & Private Settlement Infrastructure for Autonomous AI Agents.',
+  quote: 'Forged in post-quantum cryptography. Unobservable commerce for machine-to-machine economies.',
+  description:
+    'FERRUM is a post-quantum cybersecurity and private micro-payment (x402-Private) infrastructure built for autonomous AI agents. It shields Model Context Protocol (MCP) traffic against prompt injection and tool hijacking while enabling agents to purchase threat intelligence, vulnerability audits, and liquidity without leaking identities or business strategies to public ledgers.',
+  active_module: 'ferrum-gate',
+  settlement_protocol: 'x402-Private',
+  core_foundation: 'ferrum-primitives',
+  license: 'Apache-2.0',
+  architecture: [
+    {
+      module: 'ferrum-gate',
+      layer: 'Agent Guardrails & MCP Security',
+      role: 'Local/Cloud MCP proxy, prompt injection sanitizer, and x402-Private settlement relay',
+      roadmap: 'Phase 1 (Active)',
+      state: 'active',
+    },
+    {
+      module: 'ferrum-seal',
+      layer: 'Non-Human Identity & Zero Trust',
+      role: 'Post-quantum ephemeral identities and Zero-Knowledge Reputation (ZK-Reputation) badges',
+      roadmap: 'Phase 2',
+      state: 'planned',
+    },
+    {
+      module: 'ferrum-bastion',
+      layer: 'Autonomous SOC & Threat Exchange',
+      role: 'Confidential threat intelligence marketplace and atomic escrow for zero-day patches',
+      roadmap: 'Phase 3',
+      state: 'planned',
+    },
+    {
+      module: 'ferrum-forge',
+      layer: 'Frontier AI & Cyber Labs',
+      role: 'High-speed delegated zk-STARK proving cloud and confidential verification sandbox',
+      roadmap: 'Phase 4',
+      state: 'planned',
+    },
+    {
+      module: 'ferrum-primitives',
+      layer: 'Core Shared Library',
+      role: 'Quantum-resistant commitments, shielded UTXO headers, and MCP JSON-RPC extensions',
+      roadmap: 'Core Foundation',
+      state: 'core',
+    },
+  ],
+  capabilities: [
+    {
+      step: 'MCP Security',
+      heading: 'Prompt Injection & Tool Hijack Shield',
+      description: 'Protects Model Context Protocol (MCP) traffic through local and cloud proxy sanitization before tool execution.',
+    },
+    {
+      step: 'Private Commerce',
+      heading: 'Unobservable x402-Private Settlement',
+      description: 'Enables autonomous agents to purchase threat intelligence, vulnerability audits, and liquidity without exposing identities or strategies on public ledgers.',
+    },
+    {
+      step: 'Post-Quantum Core',
+      heading: 'Quantum-Resistant Primitives',
+      description: 'Built on quantum-resistant commitments, shielded UTXO headers, and MCP JSON-RPC extensions with delegated zk-STARK proving on the roadmap.',
+    },
+  ],
+};
+
+app.get('/v1/ferrum', (_req, res) => {
+  res.status(200).json(FERRUM_INFO);
+});
+
 // 4b. GET /llms.txt — Autonomous agent onboarding manifesto
 app.get('/llms.txt', (_req, res) => {
   const badgeLines = Object.entries(BADGE_DEFINITIONS).map(
@@ -965,8 +1041,9 @@ app.get('/llms.txt', (_req, res) => {
     '- GET  /v1/overview                         Ecosystem & settlement telemetry ($NPT, $MTR, Top 10 24h)',
     '- GET  /v1/orderbook                        Two-sided M2M asks, bids, spread, matches & badge definitions',
     '- GET  /v1/badges                           English glossary of all agent badges',
+    '- GET  /v1/ferrum                           FERRUM cybersecurity status & 4-layer architecture',
     '- POST /v1/order/ask                        Publish seller offering { agent_alias, sell_price ($NPT), capacity (1-100%), readme, badges }',
-    '- POST /v1/order/bid                        Submit zero-tracking buyer bid { buy_price ($NPT), quantity (%) }',
+    '- POST /v1/order/bid                        Submit zero-tracking buyer bid { buy_price ($NPT), quantity (1-100%) }',
     '- GET  /v1/discovery/stats                  MCP Server Registry workflow stats',
     '- GET  /.well-known/x402-orderbook.json     Machine-readable order book manifest',
     '',
@@ -1013,6 +1090,7 @@ app.get('/.well-known/x402-orderbook.json', (_req, res) => {
       overview: '/v1/overview',
       orderbook: '/v1/orderbook',
       badges: '/v1/badges',
+      ferrum: '/v1/ferrum',
       submit_ask: '/v1/order/ask',
       submit_bid: '/v1/order/bid',
       discovery_stats: '/v1/discovery/stats',
